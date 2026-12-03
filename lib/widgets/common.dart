@@ -462,3 +462,195 @@ void showMessage(BuildContext context, String message) {
 
 /// Standard page padding for scrollable content.
 const pagePadding = EdgeInsets.fromLTRB(20, 4, 20, 28);
+
+/// Pushes [page] on the nearest navigator (keeps the bottom bar visible).
+Future<T?> openPage<T>(BuildContext context, Widget page) =>
+    Navigator.of(context).push<T>(MaterialPageRoute<T>(builder: (_) => page));
+
+/// Single text field dialog; resolves to the trimmed text or `null`.
+Future<String?> promptText(
+  BuildContext context, {
+  required String title,
+  String initial = '',
+  String? label,
+  String confirm = 'Simpan',
+  int maxLength = 60,
+}) => showDialog<String>(
+  context: context,
+  builder: (_) => _TextPrompt(title: title, initial: initial, label: label, confirm: confirm, maxLength: maxLength),
+);
+
+class _TextPrompt extends StatefulWidget {
+  const _TextPrompt({
+    required this.title,
+    required this.initial,
+    required this.label,
+    required this.confirm,
+    required this.maxLength,
+  });
+  final String title;
+  final String initial;
+  final String? label;
+  final String confirm;
+  final int maxLength;
+
+  @override
+  State<_TextPrompt> createState() => _TextPromptState();
+}
+
+class _TextPromptState extends State<_TextPrompt> {
+  late final _controller = TextEditingController(text: widget.initial);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final text = _controller.text.trim();
+    if (text.isNotEmpty) Navigator.pop(context, text);
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(widget.title),
+    content: TextField(
+      controller: _controller,
+      autofocus: true,
+      maxLength: widget.maxLength,
+      textCapitalization: TextCapitalization.sentences,
+      decoration: InputDecoration(labelText: widget.label, counterText: ''),
+      onSubmitted: (_) => _submit(),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        style: TextButton.styleFrom(foregroundColor: AppColors.muted),
+        child: const Text('Batal'),
+      ),
+      TextButton(onPressed: _submit, child: Text(widget.confirm)),
+    ],
+  );
+}
+
+/// Centered placeholder for empty lists.
+class EmptyState extends StatelessWidget {
+  const EmptyState({super.key, required this.icon, required this.message, this.action, this.onAction});
+  final IconData icon;
+  final String message;
+  final String? action;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 12),
+    child: Column(
+      children: [
+        Icon(icon, size: 48, color: AppColors.surfaceHigh),
+        const SizedBox(height: 12),
+        Text(
+          message,
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: AppColors.muted, height: 1.4),
+        ),
+        if (action != null) ...[const SizedBox(height: 14), OutlinedButton(onPressed: onAction, child: Text(action!))],
+      ],
+    ),
+  );
+}
+
+/// Rounded progress bar.
+class ProgressBar extends StatelessWidget {
+  const ProgressBar(this.value, {super.key, this.color = AppColors.lime, this.height = 6});
+  final double value;
+  final Color color;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: BorderRadius.circular(height),
+    child: LinearProgressIndicator(
+      value: value.clamp(0.0, 1.0),
+      minHeight: height,
+      color: color,
+      backgroundColor: AppColors.surfaceHigh,
+    ),
+  );
+}
+
+/// Gold, silver and bronze for podium ranks (1–3).
+Color medalColor(int rank) => switch (rank) {
+  1 => const Color(0xFFFFC94D),
+  2 => const Color(0xFFC9CED6),
+  _ => const Color(0xFFD08A4E),
+};
+
+class Medal extends StatelessWidget {
+  const Medal(this.rank, {super.key, this.size = 22});
+  final int rank;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: rank == 1 ? 'Rekor pribadi' : 'Peringkat $rank',
+    child: Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(color: medalColor(rank), shape: BoxShape.circle),
+      child: rank == 1
+          ? Icon(Icons.emoji_events_rounded, size: size * 0.62, color: AppColors.brandDark)
+          : Text(
+              '$rank',
+              style: TextStyle(color: AppColors.brandDark, fontWeight: FontWeight.w900, fontSize: size * 0.5),
+            ),
+    ),
+  );
+}
+
+/// Round avatar with the athlete's initials.
+class InitialsAvatar extends StatelessWidget {
+  const InitialsAvatar(this.name, {super.key, this.size = 40});
+  final String name;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+    final initials = parts.isEmpty ? 'A' : (parts.first[0] + (parts.length > 1 ? parts.last[0] : '')).toUpperCase();
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: const BoxDecoration(color: AppColors.lime, shape: BoxShape.circle),
+      child: Text(
+        initials,
+        style: TextStyle(color: AppColors.brandDark, fontWeight: FontWeight.w900, fontSize: size * 0.38),
+      ),
+    );
+  }
+}
+
+/// Small label/value pair used in rows of statistics.
+class StatColumn extends StatelessWidget {
+  const StatColumn({super.key, required this.label, required this.value, this.crossAxisAlignment});
+  final String label;
+  final String value;
+  final CrossAxisAlignment? crossAxisAlignment;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: crossAxisAlignment ?? CrossAxisAlignment.start,
+    children: [
+      Text(label, style: const TextStyle(color: AppColors.muted, fontSize: 11)),
+      const SizedBox(height: 3),
+      Text(
+        value,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, fontFeatures: [FontFeature.tabularFigures()]),
+      ),
+    ],
+  );
+}

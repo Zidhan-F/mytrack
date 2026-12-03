@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import '../models/sport.dart';
 import '../models/track_point.dart';
+import 'best_efforts.dart';
 import 'geo.dart';
 
 /// Seconds per [unitMeters] (e.g. per km); `null` when the distance is too
@@ -24,6 +25,7 @@ class SplitTime {
     required this.seconds,
     required this.isPartial,
     required this.unitMeters,
+    this.elevationDelta,
   });
 
   /// 1-based split number.
@@ -35,6 +37,9 @@ class SplitTime {
   final bool isPartial;
   final double unitMeters;
 
+  /// Smoothed altitude change over the split (m), `null` without altitude.
+  final double? elevationDelta;
+
   /// Pace normalised to one full unit, so partial splits compare fairly.
   double get paceSeconds => seconds / (distanceMeters / unitMeters);
 }
@@ -43,9 +48,13 @@ class SplitTime {
 List<SplitTime> computeSplits(List<TrackPoint> points, {double unitMeters = 1000}) {
   if (points.length < 2) return const [];
   final cum = cumulativeDistances(points);
+  final alt = smoothedAltitudes(points);
   final splits = <SplitTime>[];
   var nextMark = unitMeters;
   var lastMarkTime = points.first.elapsedSeconds.toDouble();
+  var lastMarkAlt = alt?.first;
+
+  double? altAt(int i, double fraction) => alt == null ? null : alt[i - 1] + (alt[i] - alt[i - 1]) * fraction;
 
   for (var i = 1; i < points.length; i++) {
     while (cum[i] >= nextMark) {
@@ -53,6 +62,7 @@ List<SplitTime> computeSplits(List<TrackPoint> points, {double unitMeters = 1000
       final t0 = points[i - 1].elapsedSeconds.toDouble(), t1 = points[i].elapsedSeconds.toDouble();
       final fraction = d1 > d0 ? (nextMark - d0) / (d1 - d0) : 1.0;
       final markTime = t0 + (t1 - t0) * fraction;
+      final markAlt = altAt(i, fraction);
       splits.add(
         SplitTime(
           index: splits.length + 1,
@@ -60,9 +70,11 @@ List<SplitTime> computeSplits(List<TrackPoint> points, {double unitMeters = 1000
           seconds: math.max(0, (markTime - lastMarkTime).round()),
           isPartial: false,
           unitMeters: unitMeters,
+          elevationDelta: markAlt == null || lastMarkAlt == null ? null : markAlt - lastMarkAlt,
         ),
       );
       lastMarkTime = markTime;
+      lastMarkAlt = markAlt;
       nextMark += unitMeters;
     }
   }
@@ -77,10 +89,61 @@ List<SplitTime> computeSplits(List<TrackPoint> points, {double unitMeters = 1000
         seconds: remainingSeconds,
         isPartial: true,
         unitMeters: unitMeters,
+        elevationDelta: alt == null || lastMarkAlt == null ? null : alt.last - lastMarkAlt,
       ),
     );
   }
   return splits;
+}
+
+/// Per-point altitude smoothed with a centred moving average, or `null` when
+/// the device did not provide usable altitude data. Missing samples are
+/// filled from their neighbours so the list aligns with [points].
+List<double>? smoothedAltitudes(List<TrackPoint> points, {int window = 5}) {
+  final valid = points.where((p) => p.altitude != null && p.altitude!.isFinite).length;
+  if (valid < 10 || points.every((p) => (p.altitude ?? 0).abs() < 0.01)) return null;
+  final raw = List<double?>.generate(points.length, (i) {
+    final a = points[i].altitude;
+    return a != null && a.isFinite ? a : null;
+  });
+  // Fill gaps with the last known value (or the first known for the head).
+  final firstKnown = raw.firstWhere((a) => a != null)!;
+  var last = firstKnown;
+  final filled = [for (final a in raw) last = a ?? last];
+  final half = window ~/ 2;
+  return List<double>.generate(filled.length, (i) {
+    final from = math.max(0, i - half), to = math.min(filled.length - 1, i + half);
+    var sum = 0.0;
+    for (var k = from; k <= to; k++) {
+      sum += filled[k];
+    }
+    return sum / (to - from + 1);
+  });
+}
+
+/// Highest speed (m/s) sustained over at least [windowSeconds] of active
+/// time, so a single noisy fix cannot produce an absurd maximum.
+double? maxSustainedSpeed(List<TrackPoint> points, {int windowSeconds = 10}) {
+  if (points.length < 2) return null;
+  final cum = cumulativeDistances(points);
+  double? best;
+  var i = 0;
+  for (var j = 1; j < points.length; j++) {
+    if (points[j].segment != points[i].segment) {
+      i = j;
+      continue;
+    }
+    while (i + 1 < j &&
+        points[i + 1].segment == points[j].segment &&
+        points[j].elapsedSeconds - points[i + 1].elapsedSeconds >= windowSeconds) {
+      i++;
+    }
+    final dt = points[j].elapsedSeconds - points[i].elapsedSeconds;
+    if (dt < windowSeconds) continue;
+    final speed = (cum[j] - cum[i]) / dt;
+    if (best == null || speed > best) best = speed;
+  }
+  return best;
 }
 
 /// Fastest active time to cover [targetMeters] anywhere in the activity.
@@ -111,22 +174,8 @@ int? bestEffortSeconds(List<TrackPoint> points, double targetMeters, {List<doubl
 /// did not provide usable altitude data. Smoothed with a moving average and
 /// a hysteresis threshold to ignore GPS altitude noise.
 double? computeElevationGain(List<TrackPoint> points, {double threshold = 3, int window = 5}) {
-  final altitudes = [
-    for (final p in points)
-      if (p.altitude != null && p.altitude!.isFinite) p.altitude!,
-  ];
-  if (altitudes.length < 10 || altitudes.every((a) => a.abs() < 0.01)) return null;
-
-  final half = window ~/ 2;
-  final smoothed = List<double>.generate(altitudes.length, (i) {
-    final from = math.max(0, i - half), to = math.min(altitudes.length - 1, i + half);
-    var sum = 0.0;
-    for (var k = from; k <= to; k++) {
-      sum += altitudes[k];
-    }
-    return sum / (to - from + 1);
-  });
-
+  final smoothed = smoothedAltitudes(points, window: window);
+  if (smoothed == null) return null;
   var gain = 0.0;
   var reference = smoothed.first;
   for (final value in smoothed.skip(1)) {
@@ -160,6 +209,9 @@ double? estimateCalories({
     case Sport.walk:
       final vo2 = 0.1 * metersPerMinute + 3.5;
       return vo2 * weightKg / 1000 * 5 * minutes;
+    case Sport.hike:
+      // Compendium of Physical Activities: hiking cross-country ≈ 6 MET.
+      return 6.0 * weightKg * (activeSeconds / 3600);
     case Sport.ride:
       final kmh = metersPerMinute * 60 / 1000;
       final met = kmh < 16
@@ -177,19 +229,16 @@ double? estimateCalories({
 
 /// Derived values stored with a saved activity.
 class ActivityMetrics {
-  const ActivityMetrics({
-    this.elevationGainMeters,
-    this.caloriesKcal,
-    this.best1kSeconds,
-    this.best5kSeconds,
-    this.best10kSeconds,
-  });
+  const ActivityMetrics({this.elevationGainMeters, this.caloriesKcal, this.maxSpeedMps, this.bestEfforts = const {}});
 
   final double? elevationGainMeters;
   final double? caloriesKcal;
-  final int? best1kSeconds;
-  final int? best5kSeconds;
-  final int? best10kSeconds;
+  final double? maxSpeedMps;
+  final Map<int, int> bestEfforts;
+
+  int? get best1kSeconds => bestEfforts[1000];
+  int? get best5kSeconds => bestEfforts[5000];
+  int? get best10kSeconds => bestEfforts[10000];
 
   static ActivityMetrics compute({
     required List<TrackPoint> points,
@@ -207,9 +256,8 @@ class ActivityMetrics {
         activeSeconds: activeSeconds,
         weightKg: weightKg,
       ),
-      best1kSeconds: cum == null ? null : bestEffortSeconds(points, 1000, cumulative: cum),
-      best5kSeconds: cum == null ? null : bestEffortSeconds(points, 5000, cumulative: cum),
-      best10kSeconds: cum == null ? null : bestEffortSeconds(points, 10000, cumulative: cum),
+      maxSpeedMps: maxSustainedSpeed(points),
+      bestEfforts: cum == null ? const {} : computeBestEfforts(points, sport, cumulative: cum),
     );
   }
 }

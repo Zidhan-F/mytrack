@@ -1,11 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
 enum AppTab {
-  home('Home', Icons.home_outlined, Icons.home_rounded),
-  record('Record', Icons.location_on_outlined, Icons.location_on),
-  history('History', Icons.history_rounded, Icons.history_rounded),
-  stats('Stats', Icons.bar_chart_rounded, Icons.bar_chart_rounded),
-  settings('Settings', Icons.settings_outlined, Icons.settings);
+  home('Beranda', Icons.home_outlined, Icons.home_rounded),
+  maps('Peta', Icons.map_outlined, Icons.map_rounded),
+  record('Rekam', Icons.radio_button_checked_rounded, Icons.radio_button_checked_rounded),
+  challenges('Tantangan', Icons.emoji_events_outlined, Icons.emoji_events_rounded),
+  you('Kamu', Icons.person_outline_rounded, Icons.person_rounded);
 
   const AppTab(this.label, this.icon, this.selectedIcon);
   final String label;

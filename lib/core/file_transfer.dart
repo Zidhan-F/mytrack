@@ -27,18 +27,25 @@ abstract final class FileTransfer {
   }
 
   /// Lets the user pick a JSON backup; returns its text or `null` if cancelled.
-  static Future<String?> pickJson() async {
+  static Future<String?> pickJson() => _pickText('Pilih file backup MY TRACK', 'json');
+
+  /// Lets the user pick a GPX file (activity or route).
+  static Future<String?> pickGpx() => _pickText('Pilih file GPX', 'gpx');
+
+  static Future<String?> _pickText(String title, String extension) async {
     final file = await FilePicker.pickFile(
-      dialogTitle: 'Pilih file backup MY TRACK',
-      type: FileType.custom,
-      allowedExtensions: const ['json'],
+      dialogTitle: title,
+      // Many file managers do not know the .gpx type, so GPX accepts any file
+      // and the decoder rejects what is not GPX.
+      type: extension == 'gpx' ? FileType.any : FileType.custom,
+      allowedExtensions: extension == 'gpx' ? null : [extension],
     );
     if (file == null) return null;
     final bytes = await file.readAsBytes();
     if (bytes.length > 50 * 1024 * 1024) {
       throw const FormatException('File terlalu besar (maksimal 50 MB).');
     }
-    return utf8.decode(bytes);
+    return utf8.decode(bytes, allowMalformed: true);
   }
 
   /// `nama-aktivitas` → safe file name.

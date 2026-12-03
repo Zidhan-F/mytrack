@@ -1,3 +1,4 @@
+import 'geo_point.dart';
 import 'sport.dart';
 import 'track_point.dart';
 
@@ -15,7 +16,30 @@ enum ActivityStatus {
       ActivityStatus.values.firstWhere((s) => s.id == id, orElse: () => ActivityStatus.completed);
 }
 
-/// A recorded workout.
+/// What kind of session this was, as tagged by the athlete.
+enum WorkoutType {
+  none('none', 'Umum'),
+  race('race', 'Lomba'),
+  longRun('long', 'Jarak jauh'),
+  workout('workout', 'Latihan intensif');
+
+  const WorkoutType(this.id, this.label);
+  final String id;
+  final String label;
+
+  static WorkoutType fromId(String? id) =>
+      WorkoutType.values.firstWhere((w) => w.id == id, orElse: () => WorkoutType.none);
+}
+
+/// Labels for the 1–10 perceived exertion scale (session RPE).
+String exertionLabel(int rpe) => switch (rpe) {
+  <= 3 => 'Mudah',
+  <= 6 => 'Sedang',
+  <= 8 => 'Berat',
+  _ => 'Maksimal',
+};
+
+/// A recorded or manually entered workout.
 ///
 /// Lists load activities without [points] (summaries); the detail screen
 /// loads the route separately. Derived metrics are computed once when the
@@ -32,19 +56,27 @@ class Activity {
     required this.distanceMeters,
     this.elevationGainMeters,
     this.caloriesKcal,
-    this.best1kSeconds,
-    this.best5kSeconds,
-    this.best10kSeconds,
+    this.maxSpeedMps,
+    this.bestEfforts = const {},
+    this.workoutType = WorkoutType.none,
+    this.perceivedExertion,
+    this.gearId,
+    this.manual = false,
     this.status = ActivityStatus.completed,
     this.points = const [],
+    this.summary = const [],
   });
 
   final int? id;
   final Sport sport;
   final String title;
+
+  /// Free-text description written by the athlete.
   final String notes;
   final DateTime startedAt;
   final DateTime? endedAt;
+
+  /// Moving time: pauses excluded.
   final int activeSeconds;
   final double distanceMeters;
 
@@ -53,13 +85,34 @@ class Activity {
 
   /// Estimated from body weight; `null` when no weight is set.
   final double? caloriesKcal;
-  final int? best1kSeconds;
-  final int? best5kSeconds;
-  final int? best10kSeconds;
+
+  /// Highest sustained speed (m/s), `null` without a route.
+  final double? maxSpeedMps;
+
+  /// Fastest active time (s) per standard distance (m), see `best_efforts.dart`.
+  final Map<int, int> bestEfforts;
+  final WorkoutType workoutType;
+
+  /// Session RPE 1–10 chosen by the athlete; `null` when not rated.
+  final int? perceivedExertion;
+  final int? gearId;
+
+  /// Entered by hand: no route, no GPS-derived metrics.
+  final bool manual;
+
+  /// Simplified route for lists and the heatmap (empty for manual entries).
+  final List<GeoPoint> summary;
   final ActivityStatus status;
   final List<TrackPoint> points;
 
   double get distanceKm => distanceMeters / 1000;
+
+  /// Wall-clock duration including pauses.
+  int get elapsedSeconds => endedAt == null ? activeSeconds : endedAt!.difference(startedAt).inSeconds;
+
+  int? get best1kSeconds => bestEfforts[1000];
+  int? get best5kSeconds => bestEfforts[5000];
+  int? get best10kSeconds => bestEfforts[10000];
 
   Activity copyWith({
     int? id,
@@ -72,9 +125,15 @@ class Activity {
     double? distanceMeters,
     double? elevationGainMeters,
     double? caloriesKcal,
-    int? best1kSeconds,
-    int? best5kSeconds,
-    int? best10kSeconds,
+    double? maxSpeedMps,
+    Map<int, int>? bestEfforts,
+    WorkoutType? workoutType,
+    int? perceivedExertion,
+    bool clearExertion = false,
+    int? gearId,
+    bool clearGear = false,
+    bool? manual,
+    List<GeoPoint>? summary,
     ActivityStatus? status,
     List<TrackPoint>? points,
   }) => Activity(
@@ -88,9 +147,13 @@ class Activity {
     distanceMeters: distanceMeters ?? this.distanceMeters,
     elevationGainMeters: elevationGainMeters ?? this.elevationGainMeters,
     caloriesKcal: caloriesKcal ?? this.caloriesKcal,
-    best1kSeconds: best1kSeconds ?? this.best1kSeconds,
-    best5kSeconds: best5kSeconds ?? this.best5kSeconds,
-    best10kSeconds: best10kSeconds ?? this.best10kSeconds,
+    maxSpeedMps: maxSpeedMps ?? this.maxSpeedMps,
+    bestEfforts: bestEfforts ?? this.bestEfforts,
+    workoutType: workoutType ?? this.workoutType,
+    perceivedExertion: clearExertion ? null : perceivedExertion ?? this.perceivedExertion,
+    gearId: clearGear ? null : gearId ?? this.gearId,
+    manual: manual ?? this.manual,
+    summary: summary ?? this.summary,
     status: status ?? this.status,
     points: points ?? this.points,
   );

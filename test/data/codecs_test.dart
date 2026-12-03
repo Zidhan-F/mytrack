@@ -16,7 +16,7 @@ void main() {
         best1k: 300,
         points: straightTrack(count: 30, altitude: (i) => 10.0 + i),
       );
-      final decoded = BackupCodec.decode(BackupCodec.encode([a]));
+      final decoded = BackupCodec.decode(BackupCodec.encode(BackupData(activities: [a])));
       expect(decoded.invalid, 0);
       final copy = decoded.activities.single;
       expect(copy.title, 'Lari pagi');

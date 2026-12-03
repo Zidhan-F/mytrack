@@ -17,6 +17,13 @@ enum Sport {
     maxPlausibleSpeed: 7, // m/s ≈ 25 km/h.
     autoPauseSpeed: 0.4,
   ),
+  hike(
+    id: 'hike',
+    label: 'Mendaki',
+    shortLabel: 'Hiking',
+    maxPlausibleSpeed: 6, // m/s ≈ 22 km/h on a trail.
+    autoPauseSpeed: 0.3,
+  ),
   ride(
     id: 'ride',
     label: 'Sepeda',
@@ -48,6 +55,9 @@ enum Sport {
 
   /// Cycling is usually read as speed (km/h); running and walking as pace.
   bool get prefersSpeed => this == Sport.ride;
+
+  /// Hiking is judged by climbing more than by pace.
+  bool get prefersElevation => this == Sport.hike;
 
   static Sport fromId(String? id) {
     for (final sport in Sport.values) {

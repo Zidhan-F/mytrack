@@ -14,7 +14,10 @@ abstract final class AppDatabase {
 
   /// v1: MVP prototype (`workouts` table with a JSON payload).
   /// v2: normalised `activities` + `track_points`, in-progress sessions.
-  static const version = 2;
+  /// v3: best efforts table, gear, routes, segments + efforts, photos, goals,
+  ///     challenge joins; activity tags (workout type, RPE, gear) and cached
+  ///     geometry (start/end, bounds) for matching.
+  static const version = 3;
 
   static Future<Database> open({DatabaseFactory? factory, String? path}) async {
     final f = factory ?? databaseFactory;
@@ -24,13 +27,18 @@ abstract final class AppDatabase {
       options: OpenDatabaseOptions(
         version: version,
         onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
-        onCreate: (db, _) => createSchema(db),
+        onCreate: (db, _) async {
+          await _createV2(db);
+          await _migrateV2ToV3(db);
+        },
         onUpgrade: upgrade,
       ),
     );
   }
 
-  static Future<void> createSchema(DatabaseExecutor db) async {
+  /// Schema as of v2; v3 is applied on top so fresh installs and upgrades
+  /// end up identical.
+  static Future<void> _createV2(DatabaseExecutor db) async {
     await db.execute('''
       CREATE TABLE activities (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -68,12 +76,118 @@ abstract final class AppDatabase {
   }
 
   static Future<void> upgrade(Database db, int oldVersion, int newVersion) async {
-    if (oldVersion < 2) await _migrateV1ToV2(db);
+    if (oldVersion < 2 && newVersion >= 2) await _migrateV1ToV2(db);
+    if (oldVersion < 3 && newVersion >= 3) await _migrateV2ToV3(db);
+  }
+
+  static Future<void> _migrateV2ToV3(DatabaseExecutor db) async {
+    for (final column in [
+      "workout_type TEXT NOT NULL DEFAULT 'none'",
+      'rpe INTEGER',
+      'gear_id INTEGER',
+      'manual INTEGER NOT NULL DEFAULT 0',
+      'max_speed_mps REAL',
+      'start_lat REAL',
+      'start_lng REAL',
+      'end_lat REAL',
+      'end_lng REAL',
+      'min_lat REAL',
+      'min_lng REAL',
+      'max_lat REAL',
+      'max_lng REAL',
+      // Simplified route (JSON) for feed cards and the heatmap.
+      'summary_polyline TEXT',
+      // Version of derived data (best efforts, geometry); stale rows are
+      // recomputed by ActivityRepository.backfillDerived.
+      'derived_v INTEGER NOT NULL DEFAULT 0',
+    ]) {
+      await db.execute('ALTER TABLE activities ADD COLUMN $column');
+    }
+    await db.execute('''
+      CREATE TABLE best_efforts (
+        activity_id INTEGER NOT NULL REFERENCES activities(id) ON DELETE CASCADE,
+        distance_m INTEGER NOT NULL,
+        seconds INTEGER NOT NULL,
+        PRIMARY KEY (activity_id, distance_m)
+      )''');
+    for (final (column, meters) in [('best_1k_s', 1000), ('best_5k_s', 5000), ('best_10k_s', 10000)]) {
+      await db.execute(
+        'INSERT INTO best_efforts (activity_id, distance_m, seconds) '
+        'SELECT id, $meters, $column FROM activities WHERE $column IS NOT NULL',
+      );
+    }
+    await db.execute('''
+      CREATE TABLE gear (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        kind TEXT NOT NULL,
+        name TEXT NOT NULL,
+        brand TEXT NOT NULL DEFAULT '',
+        model TEXT NOT NULL DEFAULT '',
+        initial_m REAL NOT NULL DEFAULT 0,
+        alert_m REAL,
+        retired INTEGER NOT NULL DEFAULT 0,
+        default_for TEXT NOT NULL DEFAULT '',
+        created_at INTEGER NOT NULL
+      )''');
+    await db.execute('''
+      CREATE TABLE routes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        sport TEXT NOT NULL,
+        points TEXT NOT NULL,
+        distance_m REAL NOT NULL,
+        elevation_gain_m REAL,
+        source_activity_id INTEGER,
+        created_at INTEGER NOT NULL
+      )''');
+    await db.execute('''
+      CREATE TABLE segments (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        sport TEXT NOT NULL,
+        points TEXT NOT NULL,
+        distance_m REAL NOT NULL,
+        elevation_gain_m REAL,
+        avg_grade REAL,
+        starred INTEGER NOT NULL DEFAULT 1,
+        source_activity_id INTEGER,
+        created_at INTEGER NOT NULL
+      )''');
+    await db.execute('''
+      CREATE TABLE segment_efforts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        segment_id INTEGER NOT NULL REFERENCES segments(id) ON DELETE CASCADE,
+        activity_id INTEGER NOT NULL REFERENCES activities(id) ON DELETE CASCADE,
+        start_index INTEGER NOT NULL,
+        end_index INTEGER NOT NULL,
+        elapsed_s INTEGER NOT NULL,
+        started_at INTEGER NOT NULL
+      )''');
+    await db.execute('CREATE INDEX idx_efforts_segment ON segment_efforts(segment_id, elapsed_s)');
+    await db.execute('CREATE INDEX idx_efforts_activity ON segment_efforts(activity_id)');
+    await db.execute('''
+      CREATE TABLE photos (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        activity_id INTEGER NOT NULL REFERENCES activities(id) ON DELETE CASCADE,
+        path TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      )''');
+    await db.execute('CREATE INDEX idx_photos_activity ON photos(activity_id)');
+    await db.execute('''
+      CREATE TABLE goals (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        sport TEXT,
+        metric TEXT NOT NULL,
+        period TEXT NOT NULL,
+        target REAL NOT NULL,
+        created_at INTEGER NOT NULL
+      )''');
+    await db.execute('CREATE TABLE challenge_joins (id TEXT PRIMARY KEY, joined_at INTEGER NOT NULL)');
   }
 
   /// Moves MVP v1 JSON payload rows into the normalised schema.
   static Future<void> _migrateV1ToV2(Database db) async {
-    await createSchema(db);
+    await _createV2(db);
     final hasLegacy = (await db.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'workouts'"))
         .isNotEmpty;
     if (!hasLegacy) return;

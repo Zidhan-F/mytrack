@@ -13,6 +13,9 @@ enum DistanceUnit {
   String get paceSymbol => '/$symbol';
   String get speedSymbol => this == DistanceUnit.km ? 'km/j' : 'mph';
 
+  /// Unit name for audio cues ("kilometer", "mil").
+  String get spokenName => this == DistanceUnit.km ? 'kilometer' : 'mil';
+
   static DistanceUnit fromName(String? name) =>
       DistanceUnit.values.firstWhere((u) => u.name == name, orElse: () => DistanceUnit.km);
 }
@@ -38,12 +41,18 @@ class AppSettings {
     this.weightKg,
     this.weeklyGoalKm = 20,
     this.autoPause = false,
+    this.displayName = '',
+    this.audioCues = true,
+    this.privacyMeters = 200,
   });
 
   static const minGoalKm = 1.0;
   static const maxGoalKm = 1000.0;
   static const minWeightKg = 20.0;
   static const maxWeightKg = 300.0;
+
+  /// Choices for hiding the start and end of exported routes.
+  static const privacyChoices = [0, 200, 500, 1000];
 
   final DistanceUnit unit;
   final MapStyle mapStyle;
@@ -55,6 +64,17 @@ class AppSettings {
   final double weeklyGoalKm;
   final bool autoPause;
 
+  /// Shown on the profile; empty means "Atlet".
+  final String displayName;
+
+  /// Spoken feedback while recording (distance, time, pace).
+  final bool audioCues;
+
+  /// Metres removed from both ends of exported routes (0 = off).
+  final int privacyMeters;
+
+  String get profileName => displayName.trim().isEmpty ? 'Atlet' : displayName.trim();
+
   AppSettings copyWith({
     DistanceUnit? unit,
     MapStyle? mapStyle,
@@ -62,12 +82,18 @@ class AppSettings {
     bool clearWeight = false,
     double? weeklyGoalKm,
     bool? autoPause,
+    String? displayName,
+    bool? audioCues,
+    int? privacyMeters,
   }) => AppSettings(
     unit: unit ?? this.unit,
     mapStyle: mapStyle ?? this.mapStyle,
     weightKg: clearWeight ? null : (weightKg ?? this.weightKg),
     weeklyGoalKm: weeklyGoalKm ?? this.weeklyGoalKm,
     autoPause: autoPause ?? this.autoPause,
+    displayName: displayName ?? this.displayName,
+    audioCues: audioCues ?? this.audioCues,
+    privacyMeters: privacyMeters ?? this.privacyMeters,
   );
 
   static bool isValidGoal(double km) => km.isFinite && km >= minGoalKm && km <= maxGoalKm;

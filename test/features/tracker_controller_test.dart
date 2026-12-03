@@ -4,6 +4,7 @@ import 'package:mytrack/data/repositories/activity_repository.dart';
 import 'package:mytrack/domain/models/sport.dart';
 import 'package:mytrack/features/tracking/location_service.dart';
 import 'package:mytrack/features/tracking/tracker_controller.dart';
+import 'package:mytrack/features/tracking/voice_coach.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../support/fake_location.dart';
@@ -157,6 +158,28 @@ void main() {
     expect(tracker.autoPaused, isFalse);
     expect(tracker.points.last.segment, 0, reason: 'auto-pause keeps the route continuous');
     expect(tracker.distanceMeters, closeTo(20, 0.05));
+  });
+
+  test('audio cues speak each kilometre once and respect mute', () async {
+    final voice = RecordingVoiceCoach();
+    tracker.dispose();
+    tracker = TrackerController(location: gps, repository: repo, clock: clock.call, enableTicker: false, voice: voice);
+    tracker.configureVoice(enabled: true, unitMeters: 1000, unitName: 'kilometer');
+    await tracker.start();
+    for (var i = 0; i <= 260; i++) {
+      move(i * 8.0, seconds: 2); // 4 m/s, about 2.08 km
+    }
+    final kmCues = voice.spoken.where((t) => t.contains('kilometer. Waktu')).toList();
+    expect(kmCues, hasLength(2));
+    expect(kmCues.first, startsWith('1 kilometer.'));
+    expect(kmCues.last, startsWith('2 kilometer.'));
+
+    tracker.toggleVoice();
+    expect(tracker.voiceEnabled, isFalse);
+    for (var i = 261; i <= 390; i++) {
+      move(i * 8.0, seconds: 2); // past 3 km while muted
+    }
+    expect(voice.spoken.where((t) => t.startsWith('3 kilometer')), isEmpty, reason: 'muted cues stay silent');
   });
 
   test('recovers an unfinished session after the app is killed', () async {

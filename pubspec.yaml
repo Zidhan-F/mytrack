@@ -35,6 +35,9 @@ dependencies:
   # Formatting & metadata
   intl: ^0.20.3
   package_info_plus: ^10.2.2
+  xml: ^7.1.0
+  flutter_tts: ^4.2.5
+  image_picker: ^1.2.4
 
 dev_dependencies:
   flutter_test:

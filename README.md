@@ -5,38 +5,53 @@ di perangkat (SQLite): tanpa akun, tanpa server, tanpa unggahan otomatis.
 
 <table>
   <tr>
-    <td><img src="docs/screenshots/01_home.png" width="180" alt="Home"></td>
-    <td><img src="docs/screenshots/03_recording.png" width="180" alt="Sedang merekam"></td>
-    <td><img src="docs/screenshots/07_detail.png" width="180" alt="Detail aktivitas"></td>
-    <td><img src="docs/screenshots/08_stats.png" width="180" alt="Statistik"></td>
+    <td><img src="docs/screenshots/01_home.png" width="160" alt="Beranda: feed dan ringkasan minggu"></td>
+    <td><img src="docs/screenshots/03_recording.png" width="160" alt="Sedang merekam"></td>
+    <td><img src="docs/screenshots/07_detail_analysis.png" width="160" alt="Analisis aktivitas"></td>
+    <td><img src="docs/screenshots/16_segments.png" width="160" alt="Segmen"></td>
+    <td><img src="docs/screenshots/09_fitness.png" width="160" alt="Kebugaran dan kesegaran"></td>
   </tr>
 </table>
 
 > Screenshot di atas di-render dari kode aplikasi ini (bukan mockup) dengan data contoh dan tanpa API key
-> Google Maps, sehingga peta tampil sebagai pratinjau rute. Semua 13 layar ada di
+> Google Maps, sehingga peta tampil sebagai pratinjau rute. Semua 20 layar ada di
 > [`docs/screenshots/`](docs/screenshots); desain acuan ada di [`docs/design/`](docs/design).
+
+## Navigasi
+
+| Tab | Isi |
+| --- | --- |
+| **Beranda** | Feed aktivitasmu (kartu dengan peta mini, foto sampul, pencapaian), ringkasan minggu ini, streak, target mingguan, tambah aktivitas manual, impor GPX |
+| **Peta** | Rute tersimpan (ikuti saat merekam), segmen dengan papan peringkat pribadi, heatmap pribadi per olahraga |
+| **Rekam** | Pilih olahraga dan rute, petunjuk suara, peta live, pace saat ini, panduan rute; simpan dengan foto, jenis latihan, tingkat usaha, perlengkapan |
+| **Tantangan** | Tantangan bulanan yang dibuat di perangkat, progres otomatis dari aktivitasmu, lemari trofi |
+| **Kamu** | Profil, progres 12 minggu, statistik, log latihan, kebugaran & kesegaran, upaya terbaik, target, perlengkapan, rekap tahunan, daftar aktivitas |
 
 ## Fitur
 
 | Area | Isi |
 | --- | --- |
-| **Rekam** | Lari / jalan kaki / sepeda, status GPS dan akurasi, mulai · jeda · lanjut · selesai, simpan atau buang |
+| **Rekam** | Lari / jalan kaki / hiking / sepeda, status GPS dan akurasi, mulai · jeda · lanjut · selesai, simpan atau buang |
 | **Akurasi** | Filter akurasi > 30 m, abaikan gerak < 3 m (jitter), tolak lonjakan sesuai batas kecepatan per olahraga, segmen baru setelah jeda / GPS putus > 30 s (tidak ada garis lurus palsu) |
-| **Jeda otomatis** | Opsional; waktu berhenti setelah diam 10 s, lanjut sendiri saat bergerak lagi |
-| **Layar terkunci** | Android: foreground service dengan notifikasi "MY TRACK sedang merekam"; iOS: background location |
-| **Tahan crash** | Checkpoint ke SQLite tiap 10 titik / 15 s; sesi dipulihkan setelah aplikasi ditutup paksa |
-| **Metrik** | Jarak geodesik per segmen, durasi aktif, pace/kecepatan, split per km/mi, best effort 1/5/10 km, elevasi (est.) dan kalori (est.) |
-| **Riwayat & statistik** | Filter per olahraga, grup per bulan, statistik minggu/bulan/tahun, rekor pribadi, target mingguan |
-| **Data** | Ekspor GPX 1.1 per aktivitas, backup/restore JSON (dengan deduplikasi), hapus satu atau semua aktivitas |
-| **Privasi** | Data hanya keluar lewat share sheet atas perintah pengguna; Android: `allowBackup=false` + aturan ekstraksi data mengecualikan semua file (tidak ikut backup cloud/transfer perangkat) |
+| **Petunjuk suara** | Text-to-speech tiap km/mil (jarak, waktu, pace atau kecepatan rata-rata) plus jeda/lanjut; bisa dibisukan dari layar rekam |
+| **Ikuti rute** | Garis panduan putus-putus, sisa jarak, peringatan bila keluar jalur > 50 m |
+| **Analisis** | Grafik pace/kecepatan dan elevasi, split per km/mi dengan elevasi, kecepatan maks, upaya terbaik 400 m–marathon (sepeda 5–100 km), pencapaian "rekor pribadi / tercepat ke-2 / ke-3" yang dihitung saat itu, aktivitas serupa |
+| **Usaha relatif** | Session-RPE (RPE × menit aktif). RPE dari pengguna, atau diperkirakan dari jenis latihan dan kecepatan dibanding kebiasaan 90 hari |
+| **Kebugaran & kesegaran** | Model Banister: kebugaran 42 hari, kelelahan 7 hari, bentuk = selisihnya |
+| **Segmen** | Dibuat dari potongan aktivitas mana pun, dicocokkan otomatis ke seluruh riwayat dan setiap aktivitas baru, papan peringkat pribadi, podium, bintang |
+| **Target & tantangan** | Target mingguan/bulanan/tahunan untuk jarak, waktu, elevasi atau jumlah aktivitas, per olahraga; tantangan bulanan; trofi |
+| **Perlengkapan** | Sepatu & sepeda, jarak total, default per olahraga, pengingat ganti |
+| **Aktivitas** | Judul, catatan, foto (kamera/galeri, disalin ke penyimpanan aplikasi), jenis latihan (umum, lomba, jarak jauh, latihan intensif), aktivitas manual tanpa GPS |
+| **Data** | Impor GPX (sebagai aktivitas atau rute), ekspor GPX 1.1 dengan penyembunyian awal/akhir rute, backup/restore JSON v3 seluruh pustaka (dengan deduplikasi) |
+| **Privasi** | Tidak ada akun, server, atau fitur sosial. Data hanya keluar lewat share sheet atas perintah pengguna; Android: `allowBackup=false` + aturan ekstraksi data mengecualikan semua file |
 
 ## Status
 
 | Sudah diverifikasi otomatis | Perlu diuji di perangkat nyata |
 | --- | --- |
-| 48 test lulus (domain, database & migrasi, codec, tracker, alur UI end-to-end) | Akurasi rute di luar ruangan vs referensi independen |
+| 84 test lulus (domain, database & migrasi v1→v3, codec, tracker, alur UI end-to-end) | Akurasi rute di luar ruangan vs referensi independen |
 | `flutter analyze` bersih, `dart format` konsisten | Rekaman saat layar terkunci 10–20 menit, termasuk mode hemat baterai |
-| 13 layar di-render dan diperiksa visual (tanpa overflow) | Google Maps dengan API key asli |
+| 20 layar di-render dan diperiksa visual (tanpa overflow) | Google Maps dengan API key asli; suara TTS dan foto di perangkat |
 | CI: analyze → test → APK debug (+ release bertanda tangan) | iOS (proyek disiapkan, belum divalidasi) |
 
 Checklist lengkap ada di [`docs/QA.md`](docs/QA.md).
@@ -48,7 +63,7 @@ Checklist lengkap ada di [`docs/QA.md`](docs/QA.md).
 ```bash
 flutter pub get
 flutter run            # perangkat Android tersambung / emulator
-flutter test           # 48 test
+flutter test           # 84 test
 flutter analyze
 flutter build apk --release
 ```
@@ -100,14 +115,15 @@ flutter test test_screenshots --update-goldens   # menulis ulang docs/screenshot
 
 ```
 lib/
-  app/            bootstrap, DI (Provider), shell tab + navigator per tab, controller aplikasi
-  core/           tema, format angka/tanggal (id_ID), deteksi Maps, berbagi file
-  domain/         model murni + layanan (geo, metrik, statistik) — tanpa Flutter
-  data/           SQLite (skema + migrasi), repository, codec GPX & backup JSON
+  app/            bootstrap, DI (Provider), shell 5 tab + navigator per tab, controller aplikasi,
+                  pengindeks segmen, layanan backup
+  core/           tema, format angka/tanggal (id_ID), deteksi Maps, berbagi/memilih file, foto
+  domain/         model murni + layanan (geo, metrik, upaya terbaik, segmen, latihan, tantangan) — tanpa Flutter
+  data/           SQLite (skema v3 + migrasi), repository, codec GPX & backup JSON
   features/
-    tracking/     LocationService (geolocator) + TrackerController (state machine)
-    home/ record/ history/ stats/ settings/
-  widgets/        komponen UI bersama (kartu, metrik, peta, grafik)
+    tracking/     LocationService (geolocator), TrackerController (state machine), VoiceCoach (TTS)
+    home/ maps/ record/ challenges/ you/ history/ settings/
+  widgets/        komponen UI bersama (kartu feed, metrik, peta, grafik, field aktivitas)
 test/             unit, data (SQLite ffi in-memory), tracker, widget end-to-end
 test_screenshots/ render seluruh layar ke docs/screenshots
 docs/             arsitektur, QA, spesifikasi produk, brand guide, desain

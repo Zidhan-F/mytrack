@@ -39,3 +39,25 @@ State: idle -> recording -> paused -> recording -> finished -> saved/discarded. 
 
 ## Di luar MVP
 Sinkronisasi cloud, sosial, segmen kompetitif, smartwatch, ekspor GPX, publikasi store. Belum ada APK atau integrasi aktual dalam paket branding ini.
+
+---
+
+## v2.0 — Modul ala Strava, sepenuhnya lokal (diimplementasikan)
+
+Keputusan: fitur, konten, dan modul dibuat semirip mungkin dengan aplikasi pelacak olahraga populer,
+**tanpa** akun, server, atau fitur sosial (feed teman, kudos, komentar, klub, leaderboard antarpengguna,
+berbagi lokasi live). Identitas visual tetap MY TRACK (Electric Lime).
+
+| Modul | Isi |
+| --- | --- |
+| Navigasi | Beranda · Peta · Rekam · Tantangan · Kamu |
+| Beranda | Feed aktivitas sendiri, ringkasan & streak minggu ini, target mingguan, aktivitas manual, impor GPX |
+| Rekam | Pilih olahraga (lari, jalan, hiking, sepeda) dan rute, petunjuk suara, pace saat ini, panduan rute; simpan dengan judul, catatan, foto, jenis latihan, RPE, perlengkapan |
+| Detail aktivitas | Peta, foto, metrik, usaha relatif, pencapaian, grafik pace & elevasi, split, upaya terbaik, segmen, aktivitas serupa, ubah, buat segmen, simpan rute, ekspor GPX |
+| Peta | Rute tersimpan, segmen + papan peringkat pribadi, heatmap pribadi |
+| Tantangan | Tantangan bulanan lokal, lemari trofi |
+| Kamu | Profil, progres 12 minggu, statistik (4 minggu, tahun ini, sepanjang waktu), log latihan, kebugaran & kesegaran, upaya terbaik, target, perlengkapan, rekap tahunan, daftar aktivitas |
+| Pengaturan | Satuan, peta, berat, jeda otomatis, petunjuk suara, nama profil, penyembunyian awal/akhir rute, backup/restore, hapus data |
+
+Di luar cakupan v2: sinkronisasi cloud, fitur sosial, sensor Bluetooth (detak jantung, daya), smartwatch,
+rute dari peta jalan (route builder), publikasi store.

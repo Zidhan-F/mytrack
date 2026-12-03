@@ -1,36 +1,113 @@
 import 'dart:convert';
 
 import '../../domain/models/activity.dart';
+import '../../domain/models/gear.dart';
+import '../../domain/models/geo_point.dart';
+import '../../domain/models/goal.dart';
+import '../../domain/models/saved_route.dart';
+import '../../domain/models/segment.dart';
 import '../../domain/models/sport.dart';
 import '../../domain/models/track_point.dart';
 import '../../domain/services/geo.dart';
 import '../../domain/services/metrics.dart';
 
 class BackupDecodeResult {
-  const BackupDecodeResult(this.activities, this.invalid);
+  const BackupDecodeResult(
+    this.activities,
+    this.invalid, {
+    this.gear = const [],
+    this.routes = const [],
+    this.segments = const [],
+    this.goals = const [],
+    this.challengeJoins = const {},
+  });
   final List<Activity> activities;
 
   /// Entries that could not be parsed and were skipped.
   final int invalid;
+
+  /// Gear keeps the id it had in the backup; [Activity.gearId] refers to it
+  /// until the importer maps it to the new local id.
+  final List<Gear> gear;
+  final List<SavedRoute> routes;
+  final List<Segment> segments;
+  final List<Goal> goals;
+  final Map<String, DateTime> challengeJoins;
 }
 
-/// JSON backup of the whole history (activities + routes).
+/// Everything a backup contains.
+class BackupData {
+  const BackupData({
+    required this.activities,
+    this.gear = const [],
+    this.routes = const [],
+    this.segments = const [],
+    this.goals = const [],
+    this.challengeJoins = const {},
+  });
+  final List<Activity> activities;
+  final List<Gear> gear;
+  final List<SavedRoute> routes;
+  final List<Segment> segments;
+  final List<Goal> goals;
+  final Map<String, DateTime> challengeJoins;
+}
+
+/// JSON backup of the whole library: activities with routes, gear, saved
+/// routes, segments, goals and joined challenges. Photos are not included
+/// (they stay on the device); segment efforts are recomputed on import.
 abstract final class BackupCodec {
   static const format = 'mytrack-backup';
-  static const version = 2;
+  static const version = 3;
 
-  static String encode(List<Activity> activities, {DateTime? exportedAt}) {
-    final data = {
+  static String encode(BackupData data, {DateTime? exportedAt}) {
+    final json = {
       'format': format,
       'version': version,
       'app': 'MY TRACK',
       'exportedAt': (exportedAt ?? DateTime.now()).toUtc().toIso8601String(),
-      'activities': [for (final a in activities) _activityToJson(a)],
+      'activities': [for (final a in data.activities) _activityToJson(a)],
+      'gear': [for (final g in data.gear) _gearToJson(g)],
+      'routes': [
+        for (final r in data.routes)
+          {
+            'name': r.name,
+            'sport': r.sport.id,
+            'distanceMeters': r.distanceMeters,
+            if (r.elevationGainMeters != null) 'elevationGainMeters': r.elevationGainMeters,
+            'createdAt': r.createdAt.toUtc().toIso8601String(),
+            'points': [for (final p in r.points) p.toJson()],
+          },
+      ],
+      'segments': [
+        for (final s in data.segments)
+          {
+            'name': s.name,
+            'sport': s.sport.id,
+            'distanceMeters': s.distanceMeters,
+            if (s.elevationGainMeters != null) 'elevationGainMeters': s.elevationGainMeters,
+            if (s.averageGradePercent != null) 'averageGradePercent': s.averageGradePercent,
+            'starred': s.starred,
+            'createdAt': s.createdAt.toUtc().toIso8601String(),
+            'points': [for (final p in s.points) p.toJson()],
+          },
+      ],
+      'goals': [
+        for (final g in data.goals)
+          {
+            if (g.sport != null) 'sport': g.sport!.id,
+            'metric': g.metric.id,
+            'period': g.period.id,
+            'target': g.target,
+            'createdAt': g.createdAt.toUtc().toIso8601String(),
+          },
+      ],
+      'challenges': {for (final e in data.challengeJoins.entries) e.key: e.value.toUtc().toIso8601String()},
     };
-    return const JsonEncoder.withIndent(null).convert(data);
+    return const JsonEncoder.withIndent(null).convert(json);
   }
 
-  /// Accepts v2 backups and the v1 MVP export (a bare list of workouts).
+  /// Accepts v2–v3 backups and the v1 MVP export (a bare list of workouts).
   static BackupDecodeResult decode(String source) {
     final Object? root;
     try {
@@ -41,6 +118,7 @@ abstract final class BackupCodec {
 
     final List<Object?> entries;
     var legacy = false;
+    Map<String, Object?> meta = const {};
     if (root is Map<String, Object?>) {
       if (root['format'] != format) throw const FormatException('Bukan file backup MY TRACK.');
       final v = root['version'];
@@ -48,6 +126,7 @@ abstract final class BackupCodec {
         throw const FormatException('Versi backup tidak didukung. Perbarui aplikasi.');
       }
       entries = root['activities'] as List<Object?>? ?? const [];
+      meta = root;
     } else if (root is List<Object?>) {
       legacy = true;
       entries = root;
@@ -55,18 +134,99 @@ abstract final class BackupCodec {
       throw const FormatException('Struktur backup tidak dikenal.');
     }
 
-    final activities = <Activity>[];
     var invalid = 0;
-    for (final entry in entries) {
-      try {
-        final json = Map<String, Object?>.from(entry! as Map);
-        activities.add(legacy ? _fromLegacyJson(json) : _activityFromJson(json));
-      } catch (_) {
-        invalid++;
+    List<T> each<T>(Object? list, T Function(Map<String, Object?> j) parse) {
+      final result = <T>[];
+      for (final entry in (list as List<Object?>? ?? const [])) {
+        try {
+          result.add(parse(Map<String, Object?>.from(entry! as Map)));
+        } catch (_) {
+          invalid++;
+        }
+      }
+      return result;
+    }
+
+    final activities = each(entries, legacy ? _fromLegacyJson : _activityFromJson);
+    final gear = each(meta['gear'], _gearFromJson);
+    final routes = each(
+      meta['routes'],
+      (j) => SavedRoute(
+        name: (j['name']! as String).trim(),
+        sport: Sport.fromId(j['sport'] as String?),
+        points: [for (final p in j['points']! as List<Object?>) GeoPoint.fromJson(p)],
+        distanceMeters: _nonNegativeDouble(j['distanceMeters']),
+        elevationGainMeters: (j['elevationGainMeters'] as num?)?.toDouble(),
+        createdAt: DateTime.parse(j['createdAt']! as String).toLocal(),
+      ),
+    );
+    final segments = each(
+      meta['segments'],
+      (j) => Segment(
+        name: (j['name']! as String).trim(),
+        sport: Sport.fromId(j['sport'] as String?),
+        points: [for (final p in j['points']! as List<Object?>) GeoPoint.fromJson(p)],
+        distanceMeters: _nonNegativeDouble(j['distanceMeters']),
+        elevationGainMeters: (j['elevationGainMeters'] as num?)?.toDouble(),
+        averageGradePercent: (j['averageGradePercent'] as num?)?.toDouble(),
+        starred: j['starred'] as bool? ?? true,
+        createdAt: DateTime.parse(j['createdAt']! as String).toLocal(),
+      ),
+    );
+    final goals = each(
+      meta['goals'],
+      (j) => Goal(
+        sport: j['sport'] == null ? null : Sport.fromId(j['sport'] as String?),
+        metric: GoalMetric.fromId(j['metric'] as String?),
+        period: GoalPeriod.fromId(j['period'] as String?),
+        target: _nonNegativeDouble(j['target']),
+        createdAt: DateTime.parse(j['createdAt']! as String).toLocal(),
+      ),
+    );
+    final joins = <String, DateTime>{};
+    final rawJoins = meta['challenges'];
+    if (rawJoins is Map) {
+      for (final e in rawJoins.entries) {
+        final t = DateTime.tryParse('${e.value}');
+        if (t != null) joins['${e.key}'] = t.toLocal();
       }
     }
-    return BackupDecodeResult(activities, invalid);
+    return BackupDecodeResult(
+      activities,
+      invalid,
+      gear: gear,
+      routes: routes,
+      segments: segments,
+      goals: goals,
+      challengeJoins: joins,
+    );
   }
+
+  static Map<String, Object?> _gearToJson(Gear g) => {
+    'ref': g.id,
+    'kind': g.kind.id,
+    'name': g.name,
+    'brand': g.brand,
+    'model': g.model,
+    'initialMeters': g.initialMeters,
+    if (g.alertMeters != null) 'alertMeters': g.alertMeters,
+    'retired': g.retired,
+    'defaultFor': [for (final s in g.defaultFor) s.id],
+    'createdAt': g.createdAt.toUtc().toIso8601String(),
+  };
+
+  static Gear _gearFromJson(Map<String, Object?> j) => Gear(
+    id: (j['ref'] as num?)?.toInt(),
+    kind: GearKind.fromId(j['kind'] as String?),
+    name: (j['name']! as String).trim(),
+    brand: j['brand'] as String? ?? '',
+    model: j['model'] as String? ?? '',
+    initialMeters: _nonNegativeDouble(j['initialMeters'] ?? 0),
+    alertMeters: (j['alertMeters'] as num?)?.toDouble(),
+    retired: j['retired'] as bool? ?? false,
+    defaultFor: {for (final s in (j['defaultFor'] as List<Object?>? ?? const [])) Sport.fromId(s as String?)},
+    createdAt: DateTime.parse(j['createdAt']! as String).toLocal(),
+  );
 
   static Map<String, Object?> _activityToJson(Activity a) => {
     'sport': a.sport.id,
@@ -78,9 +238,12 @@ abstract final class BackupCodec {
     'distanceMeters': a.distanceMeters,
     if (a.elevationGainMeters != null) 'elevationGainMeters': a.elevationGainMeters,
     if (a.caloriesKcal != null) 'caloriesKcal': a.caloriesKcal,
-    if (a.best1kSeconds != null) 'best1kSeconds': a.best1kSeconds,
-    if (a.best5kSeconds != null) 'best5kSeconds': a.best5kSeconds,
-    if (a.best10kSeconds != null) 'best10kSeconds': a.best10kSeconds,
+    if (a.maxSpeedMps != null) 'maxSpeedMps': a.maxSpeedMps,
+    'bestEfforts': {for (final e in a.bestEfforts.entries) '${e.key}': e.value},
+    if (a.workoutType != WorkoutType.none) 'workoutType': a.workoutType.id,
+    if (a.perceivedExertion != null) 'perceivedExertion': a.perceivedExertion,
+    if (a.gearId != null) 'gearRef': a.gearId,
+    if (a.manual) 'manual': true,
     'points': [for (final p in a.points) p.toJson()],
   };
 
@@ -92,6 +255,8 @@ abstract final class BackupCodec {
     ];
     final seconds = _nonNegativeInt(j['activeSeconds']);
     final meters = _nonNegativeDouble(j['distanceMeters']);
+    final rpe = (j['perceivedExertion'] as num?)?.toInt();
+    final rawEfforts = j['bestEfforts'];
     final activity = Activity(
       sport: sport,
       title: _title(j['title'], sport),
@@ -102,14 +267,18 @@ abstract final class BackupCodec {
       distanceMeters: meters,
       elevationGainMeters: (j['elevationGainMeters'] as num?)?.toDouble(),
       caloriesKcal: (j['caloriesKcal'] as num?)?.toDouble(),
-      best1kSeconds: (j['best1kSeconds'] as num?)?.toInt(),
-      best5kSeconds: (j['best5kSeconds'] as num?)?.toInt(),
-      best10kSeconds: (j['best10kSeconds'] as num?)?.toInt(),
+      maxSpeedMps: (j['maxSpeedMps'] as num?)?.toDouble(),
+      bestEfforts: rawEfforts is Map
+          ? {for (final e in rawEfforts.entries) int.parse('${e.key}'): (e.value as num).toInt()}
+          : const {},
+      workoutType: WorkoutType.fromId(j['workoutType'] as String?),
+      perceivedExertion: rpe == null || rpe < 1 || rpe > 10 ? null : rpe,
+      gearId: (j['gearRef'] as num?)?.toInt(),
+      manual: j['manual'] as bool? ?? false,
       points: points,
     );
-    // Older or hand-made backups may lack derived values.
-    final hasDerived = j.containsKey('best1kSeconds') || j.containsKey('elevationGainMeters');
-    return hasDerived ? activity : _withMetrics(activity);
+    // v2 backups only carried 1/5/10 km; recompute the full set from the route.
+    return rawEfforts is Map ? activity : _withMetrics(activity);
   }
 
   static Activity _fromLegacyJson(Map<String, Object?> j) {
@@ -155,10 +324,9 @@ abstract final class BackupCodec {
       distanceMeters: a.distanceMeters,
     );
     return a.copyWith(
-      elevationGainMeters: m.elevationGainMeters,
-      best1kSeconds: m.best1kSeconds,
-      best5kSeconds: m.best5kSeconds,
-      best10kSeconds: m.best10kSeconds,
+      elevationGainMeters: a.elevationGainMeters ?? m.elevationGainMeters,
+      maxSpeedMps: m.maxSpeedMps,
+      bestEfforts: m.bestEfforts,
     );
   }
 

@@ -38,12 +38,14 @@ void main() {
   const boundary = ValueKey('screen');
 
   setUpAll(_loadFonts);
-  setUp(() async => h = await createHarness());
+  setUp(() async => h = await createHarness(library: true));
   tearDown(() => h.db.close());
 
+  // Controllers created lazily by a newly opened page need a few real I/O
+  // round trips (SQLite runs outside the fake clock) before they have data.
   Future<void> settle(WidgetTester tester) async {
-    for (var i = 0; i < 2; i++) {
-      await tester.pump();
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 150)));
     }
     await tester.pumpAndSettle();
@@ -88,40 +90,67 @@ void main() {
     await settle(tester);
   }
 
-  testWidgets('browse screens', (tester) async {
+  Future<void> back(WidgetTester tester) async {
+    await tester.tap(find.byType(BackButton).last);
+    await settle(tester);
+  }
+
+  testWidgets('home, activity and profile screens', (tester) async {
     await boot(tester);
     await shot(tester, '01_home');
 
-    await tapText(tester, 'History');
-    await shot(tester, '06_history');
     await tapText(tester, 'Lari pagi');
-    await shot(tester, '07_detail');
-    await tester.drag(verticalList(), const Offset(0, -520));
+    await shot(tester, '06_detail');
+    await tester.drag(verticalList(), const Offset(0, -700));
     await tester.pumpAndSettle();
-    await shot(tester, '07b_detail_splits');
-    await tester.tap(find.byType(BackButton).last);
-    await settle(tester);
+    await shot(tester, '07_detail_analysis');
+    await back(tester);
 
-    await tapText(tester, 'Stats');
-    await shot(tester, '08_stats');
-    await tapText(tester, 'Rekor pribadi');
-    await shot(tester, '09_records');
-    await tester.tap(find.byType(BackButton).last);
-    await settle(tester);
-    await tapText(tester, 'Target latihan');
-    await shot(tester, '10_goals');
-    await tester.tap(find.byType(BackButton).last);
-    await settle(tester);
+    await tapText(tester, 'Kamu');
+    await shot(tester, '08_you_progress');
+    await tapText(tester, 'Kebugaran & kesegaran');
+    await shot(tester, '09_fitness');
+    await back(tester);
+    await tapText(tester, 'Upaya terbaik');
+    await shot(tester, '10_best_efforts');
+    await back(tester);
+    await tapText(tester, 'Target');
+    await shot(tester, '11_goals');
+    await back(tester);
+    await tapText(tester, 'Perlengkapan');
+    await shot(tester, '12_gear');
+    await back(tester);
+    await tapText(tester, 'Log latihan');
+    await shot(tester, '13_training_log');
+    await back(tester);
+    await top(tester);
+    await tapText(tester, 'Aktivitas');
+    await shot(tester, '14_activities');
+  });
 
-    await tapText(tester, 'Settings');
-    await shot(tester, '11_settings');
+  testWidgets('maps, challenges and settings screens', (tester) async {
+    await boot(tester);
+    await tapText(tester, 'Peta');
+    await shot(tester, '15_routes');
+    await tapText(tester, 'Segmen');
+    await shot(tester, '16_segments');
+    await tapText(tester, 'Heatmap');
+    await shot(tester, '17_heatmap');
+
+    await tapText(tester, 'Tantangan');
+    await shot(tester, '18_challenges');
+
+    await tapText(tester, 'Kamu');
+    await tester.tap(find.byTooltip('Pengaturan'));
+    await settle(tester);
+    await shot(tester, '19_settings');
     await tapText(tester, 'Privasi & data');
-    await shot(tester, '12_privacy');
+    await shot(tester, '20_privacy');
   });
 
   testWidgets('recording screens', (tester) async {
     await boot(tester);
-    await tapText(tester, 'Record');
+    await tapText(tester, 'Rekam');
     await shot(tester, '02_record_setup');
 
     await tapText(tester, 'MULAI');

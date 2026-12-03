@@ -10,6 +10,7 @@ import 'common.dart';
 IconData sportIcon(Sport sport) => switch (sport) {
   Sport.run => Icons.directions_run_rounded,
   Sport.walk => Icons.directions_walk_rounded,
+  Sport.hike => Icons.hiking_rounded,
   Sport.ride => Icons.directions_bike_rounded,
 };
 

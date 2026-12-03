@@ -10,7 +10,7 @@ import '../../domain/models/app_settings.dart';
 import '../../widgets/common.dart';
 import '../../widgets/route_map.dart';
 import '../record/map_style_sheet.dart';
-import '../stats/goals_page.dart';
+import '../you/goals_page.dart';
 import 'privacy_page.dart';
 
 /// 11 · Pengaturan.
@@ -46,6 +46,29 @@ class _SettingsPageState extends State<SettingsPage> {
       ),
     );
     if (unit != null) await settings.setUnit(unit);
+  }
+
+  Future<void> _pickPrivacy(SettingsController settings) async {
+    final meters = await showModalBottomSheet<int>(
+      context: context,
+      useRootNavigator: true,
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final m in AppSettings.privacyChoices)
+              ListTile(
+                title: Text(m == 0 ? 'Mati' : '$m m dari awal dan akhir'),
+                trailing: m == settings.value.privacyMeters ? const Icon(Icons.check_rounded) : null,
+                onTap: () => Navigator.pop(c, m),
+              ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+    if (meters != null) await settings.setPrivacyMeters(meters);
   }
 
   Future<void> _editWeight(SettingsController settings) async {
@@ -151,12 +174,41 @@ class _SettingsPageState extends State<SettingsPage> {
                     onTap: () => controller.setAutoPause(!s.autoPause),
                   ),
                   SettingsTile(
-                    title: 'Target mingguan',
-                    subtitle: 'Jarak per minggu',
-                    trailing: TrailingText(
-                      '${formatDistance(s.weeklyGoalKm * 1000, s.unit, decimals: 0)} ${s.unit.symbol}',
-                    ),
-                    onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const GoalsPage())),
+                    title: 'Petunjuk suara',
+                    subtitle: 'Bacakan jarak, waktu, dan pace tiap ${s.unit.label.toLowerCase()}',
+                    trailing: Switch(value: s.audioCues, onChanged: controller.setAudioCues),
+                    onTap: () => controller.setAudioCues(!s.audioCues),
+                  ),
+                  SettingsTile(
+                    title: 'Target',
+                    subtitle: 'Mingguan, bulanan, tahunan',
+                    trailing: const Icon(Icons.chevron_right_rounded, color: AppColors.muted),
+                    onTap: () => openPage<void>(context, const GoalsPage()),
+                  ),
+                ],
+              ),
+              const SectionTitle('Profil'),
+              SettingsGroup(
+                children: [
+                  SettingsTile(
+                    title: 'Nama profil',
+                    subtitle: 'Tampil di beranda dan profil',
+                    trailing: TrailingText(s.profileName),
+                    onTap: () async {
+                      final name = await promptText(
+                        context,
+                        title: 'Nama profil',
+                        initial: s.displayName,
+                        maxLength: 40,
+                      );
+                      if (name != null) await controller.setDisplayName(name);
+                    },
+                  ),
+                  SettingsTile(
+                    title: 'Sembunyikan awal & akhir rute',
+                    subtitle: 'Saat ekspor GPX, agar lokasi rumah tidak terlihat',
+                    trailing: TrailingText(s.privacyMeters == 0 ? 'Mati' : '${s.privacyMeters} m'),
+                    onTap: () => _pickPrivacy(controller),
                   ),
                 ],
               ),

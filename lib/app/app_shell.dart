@@ -2,12 +2,12 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import '../features/history/history_page.dart';
+import '../features/challenges/challenges_page.dart';
 import '../features/home/home_page.dart';
+import '../features/maps/maps_page.dart';
 import '../features/record/record_page.dart';
-import '../features/settings/settings_page.dart';
-import '../features/stats/stats_page.dart';
 import '../features/tracking/tracker_controller.dart';
+import '../features/you/you_page.dart';
 import 'settings_controller.dart';
 import 'shell_controller.dart';
 
@@ -26,12 +26,22 @@ class _AppShellState extends State<AppShell> {
   @override
   void initState() {
     super.initState();
-    _tracker.autoPauseEnabled = _settings.value.autoPause;
     _settings.addListener(_syncSettings);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _recoverSession());
+    // Applied after the first frame: the tracker notifies its listeners, which
+    // must not happen while the tree is still building.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _syncSettings();
+      _recoverSession();
+    });
   }
 
-  void _syncSettings() => _tracker.autoPauseEnabled = _settings.value.autoPause;
+  void _syncSettings() {
+    final s = _settings.value;
+    _tracker
+      ..autoPauseEnabled = s.autoPause
+      ..configureVoice(enabled: s.audioCues, unitMeters: s.unit.meters, unitName: s.unit.spokenName);
+  }
 
   Future<void> _recoverSession() async {
     try {
@@ -51,10 +61,10 @@ class _AppShellState extends State<AppShell> {
 
   Widget _root(AppTab tab) => switch (tab) {
     AppTab.home => const HomePage(),
+    AppTab.maps => const MapsPage(),
     AppTab.record => const RecordPage(),
-    AppTab.history => const HistoryPage(),
-    AppTab.stats => const StatsPage(),
-    AppTab.settings => const SettingsPage(),
+    AppTab.challenges => const ChallengesPage(),
+    AppTab.you => const YouPage(),
   };
 
   @override

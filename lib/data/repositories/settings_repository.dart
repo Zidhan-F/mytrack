@@ -13,10 +13,15 @@ class SettingsRepository {
   static const _goal = 'goal';
   static const _autoPause = 'autoPause';
   static const _onboarded = 'onboarded';
+  static const _name = 'displayName';
+  static const _audio = 'audioCues';
+  static const _privacy = 'privacyMeters';
+  static const _goalMigrated = 'weeklyGoalMigrated';
 
   AppSettings load() {
     final goal = _prefs.getDouble(_goal);
     final weight = _prefs.getDouble(_weight);
+    final privacy = _prefs.getInt(_privacy);
     return AppSettings(
       unit: DistanceUnit.fromName(_prefs.getString(_unit)),
       // v1 stored Google's MapType name under `mapType`.
@@ -24,6 +29,9 @@ class SettingsRepository {
       weightKg: weight != null && AppSettings.isValidWeight(weight) ? weight : null,
       weeklyGoalKm: goal != null && AppSettings.isValidGoal(goal) ? goal : 20,
       autoPause: _prefs.getBool(_autoPause) ?? false,
+      displayName: _prefs.getString(_name) ?? '',
+      audioCues: _prefs.getBool(_audio) ?? true,
+      privacyMeters: AppSettings.privacyChoices.contains(privacy) ? privacy! : 200,
     );
   }
 
@@ -32,6 +40,9 @@ class SettingsRepository {
     await _prefs.setString(_mapStyle, s.mapStyle.name);
     await _prefs.setDouble(_goal, s.weeklyGoalKm);
     await _prefs.setBool(_autoPause, s.autoPause);
+    await _prefs.setString(_name, s.displayName);
+    await _prefs.setBool(_audio, s.audioCues);
+    await _prefs.setInt(_privacy, s.privacyMeters);
     if (s.weightKg == null) {
       await _prefs.remove(_weight);
     } else {
@@ -42,8 +53,12 @@ class SettingsRepository {
   bool get onboarded => _prefs.getBool(_onboarded) ?? false;
   Future<void> setOnboarded() => _prefs.setBool(_onboarded, true);
 
+  /// Whether the v1 weekly distance target was turned into a goal.
+  bool get weeklyGoalMigrated => _prefs.getBool(_goalMigrated) ?? false;
+  Future<void> setWeeklyGoalMigrated() => _prefs.setBool(_goalMigrated, true);
+
   Future<void> clear() async {
-    for (final key in [_unit, _mapStyle, _weight, _goal, _autoPause, 'mapType']) {
+    for (final key in [_unit, _mapStyle, _weight, _goal, _autoPause, _name, _audio, _privacy, 'mapType']) {
       await _prefs.remove(key);
     }
   }

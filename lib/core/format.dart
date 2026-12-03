@@ -1,6 +1,7 @@
 import 'package:intl/intl.dart';
 
 import '../domain/models/app_settings.dart';
+import '../domain/models/goal.dart';
 import '../domain/services/metrics.dart';
 
 /// Locale used for dates and numbers. Initialised in `main()`.
@@ -74,3 +75,11 @@ String defaultTitle(String sportLabel, DateTime startedAt) {
 
 /// Parses user numeric input accepting both `12.5` and `12,5`.
 double? parseDecimal(String input) => double.tryParse(input.trim().replaceAll(',', '.'));
+
+/// Goal values: metres (distance, elevation), seconds (time) or a count.
+String formatGoalValue(GoalMetric metric, double value, DistanceUnit unit) => switch (metric) {
+  GoalMetric.distance => '${formatDistance(value, unit, decimals: value / unit.meters < 100 ? 1 : 0)} ${unit.symbol}',
+  GoalMetric.time => formatDurationShort(value.round()),
+  GoalMetric.elevation => '${value.round()} m',
+  GoalMetric.count => '${value.round()} aktivitas',
+};

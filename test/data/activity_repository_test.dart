@@ -54,6 +54,9 @@ void main() {
       activeSeconds: 28,
       distanceMeters: 80,
       metrics: metrics,
+      points: recovered.points,
+      workoutType: WorkoutType.race,
+      perceivedExertion: 8,
     );
 
     expect(await repo.findInProgress(), isNull);
@@ -64,6 +67,9 @@ void main() {
     final full = (await repo.byId(id))!;
     expect(full.points.length, 14);
     expect(full.notes, 'Enak');
+    expect(full.workoutType, WorkoutType.race);
+    expect(full.perceivedExertion, 8);
+    expect(full.maxSpeedMps, isNotNull);
   });
 
   test('delete cascades to track points', () async {
@@ -79,7 +85,7 @@ void main() {
     await repo.insertCompleted(activity(startedAt: DateTime(2026, 11, 1), title: 'lama'));
     await repo.insertCompleted(activity(startedAt: DateTime(2026, 12, 1), title: 'baru'));
     expect((await repo.completed()).map((a) => a.title), ['baru', 'lama']);
-    await repo.updateDetails((await repo.completed()).first.id!, title: 'Ganti', notes: 'n');
+    await repo.updateDetails((await repo.completed()).first.copyWith(title: 'Ganti', notes: 'n'));
     expect((await repo.completed()).first.title, 'Ganti');
     await repo.clearAll();
     expect(await repo.completed(), isEmpty);
@@ -109,7 +115,7 @@ void main() {
       ],
     };
     await legacy.insert('workouts', {'started': payload['started'], 'payload': jsonEncode(payload)});
-    await AppDatabase.upgrade(legacy, 1, 2);
+    await AppDatabase.upgrade(legacy, 1, AppDatabase.version);
 
     final migrated = ActivityRepository(legacy);
     final list = await migrated.completed();

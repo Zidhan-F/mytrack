@@ -17,6 +17,19 @@
 | Statistik, target, rekor dari data tersimpan | `stats_test`, `app_flow_test` |
 | Elevasi/kalori hanya bila data mendukung, dilabeli estimasi | `metrics_test` (null tanpa altitude/berat), label "(est.)" diperiksa di `app_flow_test` |
 | UI tidak overflow di layar 390 × 844 | `app_flow_test` (`takeException`), render visual `test_screenshots` |
+| **Modul ala Strava (lokal)** | |
+| Upaya terbaik & pencapaian dihitung "saat itu" | `strava_features_test`: *times every standard distance…*, *achievements rank against earlier activities only* |
+| Segmen: searah, tidak keluar jalur, jeda memutus upaya, dua putaran = dua upaya | `strava_features_test`: *a pass in the same direction is timed*, *the opposite direction does not count*, *leaving the segment half way…*, *two laps give two efforts*, *a pause in the middle…*; `library_test`: *segments store efforts…*; `app_flow_test`: *maps, heatmap, segments and challenges* |
+| Ikuti rute: sisa jarak dan jarak keluar jalur | `strava_features_test`: *route progress gives distance to go…* |
+| Usaha relatif & kebugaran | `strava_features_test`: *own RPE wins…*, *fitness builds slowly, fatigue quickly…* |
+| Target, tantangan, streak, log latihan, rekap tahunan | `strava_features_test`: *goal progress and pacing*, *monthly set and stable ids*, *progress and completion date*, *weekly and daily streaks*, *training log…*, *profile stats and year in sport* |
+| Petunjuk suara tiap km, sekali saja, dan bisa dibisukan | `strava_features_test`: *speaks once per kilometre*; `tracker_controller_test`: *audio cues speak each kilometre once and respect mute*; `app_flow_test`: *records with voice cues…* |
+| Migrasi v2→v3 tanpa kehilangan data, metrik turunan diisi ulang | `library_test`: *v2 databases upgrade and derived data is backfilled* |
+| Perlengkapan: jarak, default per olahraga, hapus tidak menghapus aktivitas | `library_test`: *gear distance, defaults and deletion* |
+| Foto, aktivitas serupa, target & tantangan tersimpan | `library_test`: *photos, similar activities, goals and challenges* |
+| GPX: impor rute tanpa waktu, file rusak ditolak, ekspor memangkas awal/akhir | `codecs_test`: *round trip with segments and a stop*, *routes without time and invalid files*, *privacy trim on export* |
+| Backup v3 membawa seluruh pustaka | `codecs_test`: *backup v3 carries the whole library* |
+| Aktivitas manual tanpa GPS | `app_flow_test`: *adds a manual activity from the home menu* |
 
 ## 2. Checklist manual (perangkat nyata)
 
@@ -40,6 +53,14 @@ oleh test otomatis.
 - [ ] Hapus aktivitas tunggal dan seluruh riwayat; verifikasi setelah restart.
 - [ ] Build tanpa key tidak berpura-pura menampilkan Google Maps.
 - [ ] Periksa pembatasan API key, SHA-1 dan package, tidak ada key dalam Git.
+- [ ] Petunjuk suara: terdengar dalam bahasa Indonesia tiap km, musik diredam (ducking) bukan dihentikan,
+      tombol bisu di layar rekam bekerja; perilaku saat layar terkunci.
+- [ ] Ikuti rute: impor GPX rute, pilih di layar Rekam, garis panduan tampil; menjauh > 50 m memunculkan
+      peringatan keluar jalur.
+- [ ] Foto: ambil dari kamera dan galeri (izin muncul saat dibutuhkan), foto tetap ada setelah restart,
+      terhapus saat aktivitas dihapus.
+- [ ] Segmen: buat dari aktivitas, rekam ulang rute yang sama, upaya baru muncul di papan peringkat.
+- [ ] Ekspor GPX dengan "Sembunyikan awal & akhir rute" 200 m: titik awal/akhir di file sudah terpangkas.
 - [ ] Uji Android versi yang digunakan pengguna; iOS adalah fase validasi terpisah.
 
 ## 3. Catatan kalibrasi lapangan

@@ -2,32 +2,62 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../app/activities_controller.dart';
+import '../../app/library_controllers.dart';
 import '../../app/settings_controller.dart';
 import '../../app/shell_controller.dart';
 import '../../core/format.dart';
 import '../../core/theme.dart';
+import '../../domain/models/activity.dart';
+import '../../domain/models/app_settings.dart';
+import '../../domain/models/goal.dart';
+import '../../domain/services/progress.dart';
 import '../../domain/services/stats.dart';
-import '../../widgets/activity_tile.dart';
+import '../../domain/services/training.dart';
 import '../../widgets/bar_chart.dart';
 import '../../widgets/common.dart';
+import '../../widgets/feed_card.dart';
 import '../history/activity_detail_page.dart';
+import '../record/gpx_import.dart';
+import '../record/manual_entry_page.dart';
 import '../tracking/tracker_controller.dart';
+import '../you/goals_page.dart';
 
+enum _AddAction { manual, gpx }
+
+/// Beranda: weekly snapshot, streak and the feed of the athlete's own
+/// activities (there is no social feed: everything stays on the device).
 class HomePage extends StatelessWidget {
   const HomePage({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final activities = context.watch<ActivitiesController>();
+    final controller = context.watch<ActivitiesController>();
     final settings = context.watch<SettingsController>().value;
     final trackerActive = context.select<TrackerController, bool>((t) => t.isActive);
     final shell = context.read<ShellController>();
-    final unit = settings.unit;
-    final now = DateTime.now();
-    final week = summarize(activities.activities, StatsPeriod.week, now);
-    final change = distanceChangePercent(activities.activities, StatsPeriod.week, now);
-    final goalMeters = settings.weeklyGoalKm * 1000;
-    final progress = (week.distanceMeters / goalMeters).clamp(0.0, 1.0);
+    final list = controller.activities;
+
+    final header = <Widget>[
+      if (controller.error != null) ...[
+        SectionCard(color: AppColors.errorTint, child: Text(controller.error!)),
+        const SizedBox(height: 12),
+      ],
+      _WeekSnapshot(activities: list, unit: settings.unit),
+      const SizedBox(height: 14),
+      PrimaryButton(
+        label: trackerActive ? 'Lanjutkan aktivitas' : 'Mulai aktivitas',
+        icon: trackerActive ? Icons.fiber_manual_record : Icons.play_arrow_rounded,
+        onPressed: () => shell.select(AppTab.record),
+      ),
+      const SectionTitle('Aktivitasmu'),
+      if (list.isEmpty)
+        EmptyState(
+          icon: Icons.directions_run_rounded,
+          message: 'Belum ada aktivitas. Rekam sesi pertamamu, tambahkan secara manual, atau impor file GPX.',
+          action: 'Tambah manual',
+          onAction: () => openPage<void>(context, const ManualEntryPage()),
+        ),
+    ];
 
     return Scaffold(
       appBar: AppBar(
@@ -37,146 +67,155 @@ class HomePage extends StatelessWidget {
           child: Image.asset('assets/images/wordmark.png', height: 26, fit: BoxFit.contain),
         ),
         actions: [
-          IconButton(
-            tooltip: 'Pengaturan',
-            icon: const Icon(Icons.settings_outlined),
-            onPressed: () => shell.select(AppTab.settings),
+          PopupMenuButton<_AddAction>(
+            tooltip: 'Tambah aktivitas',
+            icon: const Icon(Icons.add_circle_outline_rounded),
+            color: AppColors.surfaceHigh,
+            onSelected: (a) => switch (a) {
+              _AddAction.manual => openPage<void>(context, const ManualEntryPage()),
+              _AddAction.gpx => importGpxFlow(context),
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: _AddAction.manual, child: Text('Tambah aktivitas manual')),
+              PopupMenuItem(value: _AddAction.gpx, child: Text('Impor file GPX')),
+            ],
           ),
           const SizedBox(width: 4),
         ],
       ),
-      body: activities.loading
+      body: controller.loading
           ? const Center(child: CircularProgressIndicator())
           : RefreshIndicator(
               color: AppColors.lime,
-              onRefresh: activities.load,
-              child: ListView(
+              onRefresh: controller.load,
+              child: ListView.builder(
                 padding: pagePadding,
-                children: [
-                  if (activities.error != null) ...[
-                    SectionCard(color: AppColors.errorTint, child: Text(activities.error!)),
-                    const SizedBox(height: 12),
-                  ],
-                  const Eyebrow('Own your journey'),
-                  const SizedBox(height: 6),
-                  const Text('Siap bergerak?', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
-                  const SizedBox(height: 16),
-                  SectionCard(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            const Expanded(child: Eyebrow('Jarak minggu ini')),
-                            if (change != null) _ChangeBadge(change),
-                          ],
-                        ),
-                        const SizedBox(height: 10),
-                        BigMetric(formatDistance(week.distanceMeters, unit), unit: unit.symbol, size: 48),
-                        const SizedBox(height: 14),
-                        Row(
-                          children: [
-                            const Expanded(
-                              child: Text('Target mingguan', style: TextStyle(color: AppColors.muted, fontSize: 12)),
-                            ),
-                            Text(
-                              '${formatDistance(week.distanceMeters, unit)} / '
-                              '${formatDistance(goalMeters, unit, decimals: 0)} ${unit.symbol}',
-                              style: const TextStyle(color: AppColors.muted, fontSize: 12),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(4),
-                          child: LinearProgressIndicator(value: progress, minHeight: 6),
-                        ),
-                        const SizedBox(height: 18),
-                        DistanceBarChart(
-                          values: week.buckets,
-                          labels: week.labels,
-                          highlight: now.weekday - 1,
-                          tooltip: (i) => '${formatDistance(week.buckets[i], unit)} ${unit.symbol}',
-                        ),
-                        const SizedBox(height: 12),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                '${week.count} aktivitas',
-                                style: const TextStyle(color: AppColors.muted, fontSize: 12),
-                              ),
-                            ),
-                            Text(
-                              '${formatDurationShort(week.activeSeconds)} aktif',
-                              style: const TextStyle(color: AppColors.muted, fontSize: 12),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  PrimaryButton(
-                    label: trackerActive ? 'Lanjutkan aktivitas' : 'Mulai aktivitas',
-                    icon: trackerActive ? Icons.fiber_manual_record : Icons.play_arrow_rounded,
-                    onPressed: () => shell.select(AppTab.record),
-                  ),
-                  SectionTitle(
-                    'Aktivitas terbaru',
-                    action: activities.activities.isEmpty ? null : 'Lihat semua',
-                    onAction: () => shell.select(AppTab.history),
-                  ),
-                  if (activities.activities.isEmpty)
-                    const _EmptyState()
-                  else
-                    for (final a in activities.activities.take(3))
-                      ActivityTile(
-                        activity: a,
-                        unit: unit,
-                        onTap: () =>
-                            Navigator.of(context)
-                                .push(MaterialPageRoute<void>(builder: (_) => ActivityDetailPage(activityId: a.id!))),
-                      ),
-                ],
+                itemCount: header.length + list.length,
+                itemBuilder: (context, i) {
+                  if (i < header.length) return header[i];
+                  final a = list[i - header.length];
+                  return ActivityFeedCard(
+                    key: ValueKey(a.id),
+                    activity: a,
+                    unit: settings.unit,
+                    athlete: settings.profileName,
+                    achievements: controller.achievementCount(a.id!),
+                    cover: controller.coverOf(a.id!),
+                    onTap: () => openPage<void>(context, ActivityDetailPage(activityId: a.id!)),
+                  );
+                },
               ),
             ),
     );
   }
 }
 
-class _ChangeBadge extends StatelessWidget {
-  const _ChangeBadge(this.percent);
-  final double percent;
+class _WeekSnapshot extends StatelessWidget {
+  const _WeekSnapshot({required this.activities, required this.unit});
+
+  final List<Activity> activities;
+  final DistanceUnit unit;
 
   @override
   Widget build(BuildContext context) {
-    final up = percent >= 0;
-    final color = up ? AppColors.lime : AppColors.warning;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(color: color.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(12)),
-      child: Text(
-        '${up ? '↗' : '↘'} ${percent.abs().round()}%',
-        style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w700),
+    final now = DateTime.now();
+    final week = summarize(activities, StatsPeriod.week, now);
+    final totals = totalsOf(activities, from: week.range.start, to: week.range.end);
+    final streak = streaks(activities, now);
+    final goals = context.watch<GoalsController>().goals.where((g) => g.period == GoalPeriod.week).toList();
+    final goal = goals.isEmpty ? null : goalProgress(goals.first, activities, now);
+    return SectionCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Expanded(child: Eyebrow('Minggu ini')),
+              _StreakChip(weeks: streak.currentWeeks, activeThisWeek: streak.activeThisWeek),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: StatColumn(
+                  label: 'Jarak',
+                  value: '${formatDistance(totals.distanceMeters, unit)} ${unit.symbol}',
+                ),
+              ),
+              Expanded(
+                child: StatColumn(label: 'Waktu', value: formatDurationShort(totals.activeSeconds)),
+              ),
+              Expanded(
+                child: StatColumn(label: 'Elevasi', value: '${totals.elevationMeters.round()} m'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          DistanceBarChart(
+            values: week.buckets,
+            labels: week.labels,
+            highlight: now.weekday - 1,
+            height: 90,
+            tooltip: (i) => '${formatDistance(week.buckets[i], unit)} ${unit.symbol}',
+          ),
+          if (goal != null) ...[
+            const SizedBox(height: 14),
+            InkWell(
+              onTap: () => openPage<void>(context, const GoalsPage()),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Target ${goal.goal.metric.label.toLowerCase()} mingguan',
+                          style: const TextStyle(color: AppColors.muted, fontSize: 12),
+                        ),
+                      ),
+                      Text(
+                        '${formatGoalValue(goal.goal.metric, goal.value, unit)} / '
+                        '${formatGoalValue(goal.goal.metric, goal.goal.target, unit)}',
+                        style: const TextStyle(color: AppColors.muted, fontSize: 12),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  ProgressBar(goal.fraction, color: goal.onTrack ? AppColors.lime : AppColors.warning),
+                ],
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }
 }
 
-class _EmptyState extends StatelessWidget {
-  const _EmptyState();
+class _StreakChip extends StatelessWidget {
+  const _StreakChip({required this.weeks, required this.activeThisWeek});
+  final int weeks;
+  final bool activeThisWeek;
 
   @override
-  Widget build(BuildContext context) => const SectionCard(
+  Widget build(BuildContext context) => Tooltip(
+    message: activeThisWeek ? 'Streak mingguan' : 'Bergerak minggu ini untuk menjaga streak',
     child: Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        IconBox(Icons.directions_run_rounded),
-        SizedBox(width: 14),
-        Expanded(
-          child: Text(
-            'Belum ada aktivitas. Mulai sesi pertamamu dan rutemu akan tersimpan di sini.',
-            style: TextStyle(color: AppColors.muted, height: 1.4),
+        Icon(
+          Icons.local_fire_department_rounded,
+          size: 18,
+          color: activeThisWeek ? AppColors.warning : AppColors.muted,
+        ),
+        const SizedBox(width: 4),
+        Text(
+          '$weeks minggu',
+          style: TextStyle(
+            fontWeight: FontWeight.w700,
+            fontSize: 12,
+            color: activeThisWeek ? AppColors.text : AppColors.muted,
           ),
         ),
       ],

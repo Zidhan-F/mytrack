@@ -45,6 +45,10 @@ Activity activity({
   int? best1k,
   int? best5k,
   List<TrackPoint> points = const [],
+  double? elevation,
+  int? rpe,
+  WorkoutType workoutType = WorkoutType.none,
+  int? gearId,
 }) => Activity(
   id: id,
   sport: sport,
@@ -53,8 +57,11 @@ Activity activity({
   endedAt: startedAt.add(Duration(seconds: seconds)),
   activeSeconds: seconds,
   distanceMeters: points.isEmpty ? meters : totalDistance(points),
-  best1kSeconds: best1k,
-  best5kSeconds: best5k,
+  bestEfforts: {1000: ?best1k, 5000: ?best5k},
+  elevationGainMeters: elevation,
+  perceivedExertion: rpe,
+  workoutType: workoutType,
+  gearId: gearId,
   points: points,
 );
 
@@ -77,4 +84,49 @@ List<TrackPoint> loopTrack({required int count, required double speedMps, requir
       altitude: 18 + 9 * math.sin(theta * 2),
     );
   });
+}
+
+/// A track along [waypoints] given in metres (east, north) from the origin on
+/// the equator, one fix every [stepSeconds] at [speedMps].
+List<TrackPoint> pathTrack(
+  List<(double, double)> waypoints, {
+  double speedMps = 4,
+  int stepSeconds = 2,
+  int segment = 0,
+  int startElapsed = 0,
+  DateTime? start,
+}) {
+  final t0 = start ?? DateTime.utc(2026, 12, 1, 6);
+  final step = speedMps * stepSeconds;
+  final result = <TrackPoint>[];
+  var elapsed = startElapsed;
+  void add(double east, double north) {
+    result.add(
+      TrackPoint(
+        timestamp: t0.add(Duration(seconds: elapsed)),
+        elapsedSeconds: elapsed,
+        latitude: north / metersPerDegree,
+        longitude: east / metersPerDegree,
+        accuracy: 5,
+        segment: segment,
+      ),
+    );
+    elapsed += stepSeconds;
+  }
+
+  add(waypoints.first.$1, waypoints.first.$2);
+  var carried = 0.0;
+  for (var i = 1; i < waypoints.length; i++) {
+    final (x0, y0) = waypoints[i - 1];
+    final (x1, y1) = waypoints[i];
+    final length = math.sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0));
+    var position = step - carried;
+    while (position <= length) {
+      final f = position / length;
+      add(x0 + (x1 - x0) * f, y0 + (y1 - y0) * f);
+      position += step;
+    }
+    carried = length - (position - step);
+  }
+  return result;
 }

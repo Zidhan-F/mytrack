@@ -88,6 +88,15 @@ abstract final class AppTheme {
               IconThemeData(color: states.contains(WidgetState.selected) ? AppColors.lime : AppColors.muted, size: 24),
         ),
       ),
+      floatingActionButtonTheme: const FloatingActionButtonThemeData(
+        backgroundColor: AppColors.lime,
+        foregroundColor: Colors.black,
+        elevation: 2,
+        focusElevation: 2,
+        hoverElevation: 3,
+        highlightElevation: 3,
+        extendedTextStyle: TextStyle(fontFamily: fontFamily, fontSize: 15, fontWeight: FontWeight.w700),
+      ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           backgroundColor: AppColors.lime,

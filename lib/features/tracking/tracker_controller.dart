@@ -5,11 +5,15 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 
 import '../../data/repositories/activity_repository.dart';
+import '../../domain/models/activity.dart';
+import '../../domain/models/saved_route.dart';
 import '../../domain/models/sport.dart';
 import '../../domain/models/track_point.dart';
+import '../../domain/services/audio_cues.dart';
 import '../../domain/services/geo.dart';
 import '../../domain/services/metrics.dart';
 import 'location_service.dart';
+import 'voice_coach.dart';
 
 enum TrackerPhase { idle, recording, paused, review }
 
@@ -74,6 +78,7 @@ class TrackerController extends ChangeNotifier {
     DateTime Function()? clock,
     this.config = const TrackerConfig(),
     this._enableTicker = true,
+    this._voice,
   }) : _clock = clock ?? DateTime.now;
 
   final LocationService _location;
@@ -81,6 +86,7 @@ class TrackerController extends ChangeNotifier {
   final DateTime Function() _clock;
   final bool _enableTicker;
   final TrackerConfig config;
+  final VoiceCoach? _voice;
 
   TrackerPhase _phase = TrackerPhase.idle;
   Sport _sport = Sport.run;
@@ -98,6 +104,11 @@ class TrackerController extends ChangeNotifier {
   bool _autoPauseEnabled = false;
   String? _notice;
   int _revision = 0;
+  SavedRoute? _route;
+  bool _voiceEnabled = false;
+  double _cueUnitMeters = 1000;
+  String _cueUnitName = 'kilometer';
+  AudioCuePlanner? _cues;
 
   Duration _accumulated = Duration.zero;
   DateTime? _runningSince;
@@ -129,6 +140,10 @@ class TrackerController extends ChangeNotifier {
   bool get busy => _busy;
   bool get autoPaused => _autoPaused;
   bool get autoPauseEnabled => _autoPauseEnabled;
+  bool get voiceEnabled => _voiceEnabled;
+
+  /// Route shown as a guide line while recording, chosen before starting.
+  SavedRoute? get route => _route;
 
   /// One-off message for the user (e.g. a recovered session).
   String? get notice => _notice;
@@ -161,6 +176,44 @@ class TrackerController extends ChangeNotifier {
     _emit();
   }
 
+  /// Audio cues every [unitMeters] (km or mile), plus pause/resume.
+  void configureVoice({required bool enabled, required double unitMeters, required String unitName}) {
+    final changed = enabled != _voiceEnabled;
+    final unitChanged = unitMeters != _cueUnitMeters;
+    _voiceEnabled = enabled;
+    _cueUnitMeters = unitMeters;
+    _cueUnitName = unitName;
+    if (isActive && unitChanged) _cues = _newPlanner();
+    if (changed) _emit();
+  }
+
+  /// Mutes or unmutes audio cues for this session (the live screen toggle).
+  void toggleVoice() {
+    _voiceEnabled = !_voiceEnabled;
+    _emit();
+  }
+
+  /// Picks a saved route to follow (or none); also switches to its sport.
+  void selectRoute(SavedRoute? route) {
+    if (_phase != TrackerPhase.idle) return;
+    _route = route;
+    if (route != null) _sport = route.sport;
+    _emit();
+  }
+
+  AudioCuePlanner _newPlanner() => AudioCuePlanner(
+    unitMeters: _cueUnitMeters,
+    unitName: _cueUnitName,
+    sport: _sport,
+    alreadyAnnounced: (_distance / _cueUnitMeters).floor(),
+  );
+
+  void _speak(String text) {
+    final voice = _voice;
+    if (!_voiceEnabled || voice == null) return;
+    unawaited(voice.speak(text).catchError((Object e) => debugPrint('MY TRACK voice failed: $e')));
+  }
+
   void selectSport(Sport sport) {
     if (_phase != TrackerPhase.idle || sport == _sport) return;
     _sport = sport;
@@ -191,6 +244,7 @@ class TrackerController extends ChangeNotifier {
     _accumulated = Duration(seconds: math.max(session.activeSeconds, lastElapsed));
     _runningSince = null;
     _phase = TrackerPhase.paused;
+    _cues = _newPlanner();
     _notice = 'Sesi yang belum selesai berhasil dipulihkan. Lanjutkan atau selesaikan aktivitas.';
     _revision++;
     _emit();
@@ -238,6 +292,8 @@ class TrackerController extends ChangeNotifier {
       _startedAt = now;
       _sessionId = await _repository.createSession(_sport, now);
       _phase = TrackerPhase.recording;
+      _cues = _newPlanner();
+      _speak('Mulai merekam.');
       _runningSince = now;
       _lastMoveAt = now;
       _lastFlushAt = now;
@@ -265,6 +321,7 @@ class TrackerController extends ChangeNotifier {
     _stopTicker();
     await _stopListening();
     _flush();
+    _speak('Aktivitas dijeda.');
     _emit();
   }
 
@@ -291,6 +348,7 @@ class TrackerController extends ChangeNotifier {
       _listen();
       _startTicker();
       _flush();
+      _speak('Aktivitas dilanjutkan.');
     } finally {
       _busy = false;
       _emit();
@@ -313,7 +371,14 @@ class TrackerController extends ChangeNotifier {
   }
 
   /// Saves the reviewed session; returns the activity id.
-  Future<int?> save({required String title, String notes = '', double? weightKg}) async {
+  Future<int?> save({
+    required String title,
+    String notes = '',
+    double? weightKg,
+    WorkoutType workoutType = WorkoutType.none,
+    int? perceivedExertion,
+    int? gearId,
+  }) async {
     if (_phase != TrackerPhase.review || _sessionId == null || _busy) return null;
     _busy = true;
     _emit();
@@ -337,8 +402,13 @@ class TrackerController extends ChangeNotifier {
         activeSeconds: seconds,
         distanceMeters: _distance,
         metrics: metrics,
+        points: List.of(_points),
+        workoutType: workoutType,
+        perceivedExertion: perceivedExertion,
+        gearId: gearId,
       );
       _resetSession();
+      _route = null;
       _phase = TrackerPhase.idle;
       return id;
     } finally {
@@ -459,6 +529,8 @@ class TrackerController extends ChangeNotifier {
     _lastMoveAt = now;
     _revision++;
     if (_unsaved.length >= config.flushEveryPoints) _flush();
+    final cue = _cues?.onProgress(_distance, activeSeconds);
+    if (cue != null) _speak(cue);
     _emit();
   }
 
@@ -486,6 +558,7 @@ class TrackerController extends ChangeNotifier {
     _stopClock(at: _lastMoveAt);
     _autoPaused = true;
     _flush();
+    _speak('Jeda otomatis.');
   }
 
   void _autoResume(DateTime now) {
@@ -579,6 +652,7 @@ class TrackerController extends ChangeNotifier {
     _lastFixAt = null;
     _autoPaused = false;
     _spikeStreak = 0;
+    _cues = null;
     _revision++;
   }
 

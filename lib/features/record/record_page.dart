@@ -2,12 +2,20 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../app/activities_controller.dart';
+import '../../app/library_controllers.dart';
 import '../../app/settings_controller.dart';
 import '../../app/shell_controller.dart';
 import '../../core/format.dart';
 import '../../core/theme.dart';
+import '../../domain/models/activity.dart';
+import '../../domain/models/app_settings.dart';
+import '../../domain/models/geo_point.dart';
+import '../../domain/models/saved_route.dart';
 import '../../domain/models/sport.dart';
+import '../../domain/services/analysis.dart';
 import '../../domain/services/metrics.dart';
+import '../../domain/services/route_tools.dart';
+import '../../widgets/activity_fields.dart';
 import '../../widgets/common.dart';
 import '../../widgets/route_map.dart';
 import '../history/activity_detail_page.dart';
@@ -78,6 +86,51 @@ class _SetupViewState extends State<_SetupView> with WidgetsBindingObserver {
     if (!ok && mounted && tracker.notice != null) showMessage(context, tracker.notice!);
   }
 
+  Future<void> _chooseRoute(TrackerController tracker) async {
+    final routes = context.read<RoutesController>().routes;
+    final unit = context.read<SettingsController>().value.unit;
+    final picked = await showModalBottomSheet<({SavedRoute? route})>(
+      context: context,
+      useRootNavigator: true,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (c) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(c).height * 0.7),
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.not_interested_rounded),
+                title: const Text('Tanpa rute'),
+                trailing: tracker.route == null ? const Icon(Icons.check_rounded) : null,
+                onTap: () => Navigator.pop(c, (route: null)),
+              ),
+              if (routes.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(20),
+                  child: Text(
+                    'Belum ada rute tersimpan. Simpan rute dari detail aktivitas atau impor GPX di tab Peta.',
+                    style: TextStyle(color: AppColors.muted),
+                  ),
+                ),
+              for (final r in routes)
+                ListTile(
+                  leading: SizedBox(width: 56, child: LinesMap(lines: [r.points], preview: true, height: 44)),
+                  title: Text(r.name),
+                  subtitle: Text('${formatDistance(r.distanceMeters, unit)} ${unit.symbol} · ${r.sport.label}'),
+                  trailing: tracker.route?.id == r.id ? const Icon(Icons.check_rounded) : null,
+                  onTap: () => Navigator.pop(c, (route: r)),
+                ),
+              const SizedBox(height: 8),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (picked != null) tracker.selectRoute(picked.route);
+  }
+
   @override
   Widget build(BuildContext context) {
     final tracker = context.watch<TrackerController>();
@@ -95,6 +148,29 @@ class _SetupViewState extends State<_SetupView> with WidgetsBindingObserver {
             selected: tracker.sport,
             label: (s) => s.label,
             onSelected: tracker.busy ? null : tracker.selectSport,
+          ),
+          const SizedBox(height: 14),
+          SettingsGroup(
+            children: [
+              SettingsTile(
+                leading: const Icon(Icons.route_rounded, color: AppColors.lime),
+                title: tracker.route?.name ?? 'Tanpa rute',
+                subtitle: tracker.route == null
+                    ? 'Pilih rute tersimpan untuk diikuti'
+                    : '${formatDistance(tracker.route!.distanceMeters, unit)} ${unit.symbol} · ${tracker.route!.sport.label}',
+                trailing: const Icon(Icons.chevron_right_rounded, color: AppColors.muted),
+                onTap: tracker.busy ? null : () => _chooseRoute(tracker),
+              ),
+              SettingsTile(
+                leading: Icon(
+                  settings.audioCues ? Icons.volume_up_rounded : Icons.volume_off_rounded,
+                  color: settings.audioCues ? AppColors.lime : AppColors.muted,
+                ),
+                title: 'Petunjuk suara',
+                subtitle: 'Jarak, waktu, dan pace tiap ${unit.label.toLowerCase()}',
+                trailing: Switch(value: settings.audioCues, onChanged: context.read<SettingsController>().setAudioCues),
+              ),
+            ],
           ),
           const SizedBox(height: 16),
           Row(
@@ -120,6 +196,7 @@ class _SetupViewState extends State<_SetupView> with WidgetsBindingObserver {
             current: _position(tracker.lastFix),
             follow: true,
             height: 230,
+            guide: tracker.route?.points,
           ),
           const SizedBox(height: 14),
           if (tracker.gps.isProblem) ...[GpsProblemCard(status: tracker.gps), const SizedBox(height: 14)],
@@ -181,6 +258,7 @@ class _LiveView extends StatelessWidget {
       activeSeconds: seconds,
       weightKg: settings.weightKg,
     );
+    final current = paused || t.autoPaused ? null : currentSpeed(t.points);
 
     final (pillLabel, pillColor, pillIcon) = switch ((paused, t.autoPaused, t.gps)) {
       (true, _, _) => ('DIJEDA', AppColors.warning, Icons.pause_rounded),
@@ -192,7 +270,18 @@ class _LiveView extends StatelessWidget {
     };
 
     return Scaffold(
-      appBar: AppBar(title: Text(paused ? 'Aktivitas dijeda' : 'Sedang merekam'), centerTitle: false),
+      appBar: AppBar(
+        title: Text(paused ? 'Aktivitas dijeda' : 'Sedang merekam'),
+        centerTitle: false,
+        actions: [
+          IconButton(
+            tooltip: t.voiceEnabled ? 'Matikan petunjuk suara' : 'Nyalakan petunjuk suara',
+            icon: Icon(t.voiceEnabled ? Icons.volume_up_rounded : Icons.volume_off_rounded),
+            onPressed: t.toggleVoice,
+          ),
+          const SizedBox(width: 4),
+        ],
+      ),
       body: ListView(
         padding: pagePadding,
         children: [
@@ -215,7 +304,12 @@ class _LiveView extends StatelessWidget {
             current: paused ? null : _position(t.lastFix),
             follow: !paused,
             height: 220,
+            guide: t.route?.points,
           ),
+          if (t.route != null && t.lastFix != null) ...[
+            const SizedBox(height: 10),
+            _RouteProgressCard(route: t.route!, fix: t.lastFix!, unit: unit),
+          ],
           const SizedBox(height: 14),
           SectionCard(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
@@ -229,6 +323,7 @@ class _LiveView extends StatelessWidget {
                 MetricGrid(
                   tiles: [
                     MetricTile(label: 'Jarak', value: formatDistance(t.distanceMeters, unit), unit: unit.symbol),
+                    _speedTile(t.sport, unit, label: 'saat ini', speed: current),
                     t.sport.prefersSpeed
                         ? MetricTile(
                             label: 'Kecepatan rata-rata',
@@ -240,11 +335,14 @@ class _LiveView extends StatelessWidget {
                             value: formatPace(t.distanceMeters, seconds, unit),
                             unit: unit.paceSymbol,
                           ),
-                    MetricTile(label: 'Kalori (est.)', value: formatOptional(calories), unit: 'kcal'),
                     MetricTile(label: 'Elevasi (est.)', value: formatOptional(t.elevationGain), unit: 'm'),
                   ],
                 ),
-                if (settings.weightKg == null) const Footnote('Isi berat badan di Pengaturan untuk estimasi kalori.'),
+                Footnote(
+                  settings.weightKg == null
+                      ? 'Isi berat badan di Pengaturan untuk estimasi kalori.'
+                      : 'Kalori (est.) ${formatOptional(calories)} kcal',
+                ),
                 if (t.gpsAccuracy != null && !paused)
                   Footnote('Akurasi GPS ±${t.gpsAccuracy!.round()} m · ${t.points.length} titik'),
               ],
@@ -262,6 +360,77 @@ class _LiveView extends StatelessWidget {
           const Footnote(
             'Perekaman tetap berjalan saat layar terkunci (notifikasi MY TRACK tampil). '
             'Matikan penghemat baterai untuk MY TRACK agar rekaman panjang tidak terputus.',
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Current pace (foot sports) or speed (rides) from the last 30 seconds.
+MetricTile _speedTile(Sport sport, DistanceUnit unit, {required String label, required double? speed}) {
+  if (sport.prefersSpeed) {
+    return MetricTile(
+      label: 'Kecepatan $label',
+      value: speed == null ? placeholder : (speed * 3600 / unit.meters).toStringAsFixed(1),
+      unit: unit.speedSymbol,
+    );
+  }
+  return MetricTile(
+    label: 'Pace $label',
+    value: speed == null || speed < 0.3 ? placeholder : formatPaceValue(unit.meters / speed),
+    unit: unit.paceSymbol,
+  );
+}
+
+class _RouteProgressCard extends StatelessWidget {
+  const _RouteProgressCard({required this.route, required this.fix, required this.unit});
+  final SavedRoute route;
+  final LocationFix fix;
+  final DistanceUnit unit;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = routeProgress(route.points, GeoPoint(fix.latitude, fix.longitude));
+    final off = p.offRouteMeters > 50;
+    return SectionCard(
+      color: off ? AppColors.errorTint : AppColors.surface,
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      child: Row(
+        children: [
+          Icon(
+            off ? Icons.wrong_location_outlined : Icons.route_rounded,
+            color: off ? AppColors.error : AppColors.lime,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  route.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  off
+                      ? 'Keluar rute ±${p.offRouteMeters.round()} m'
+                      : 'Sisa ${formatDistance(p.remainingMeters, unit)} ${unit.symbol} dari ${formatDistance(p.totalMeters, unit)} ${unit.symbol}',
+                  style: TextStyle(color: off ? AppColors.error : AppColors.muted, fontSize: 13),
+                ),
+              ],
+            ),
+          ),
+          SizedBox(
+            width: 44,
+            height: 44,
+            child: CircularProgressIndicator(
+              value: p.totalMeters == 0 ? 0 : (1 - p.remainingMeters / p.totalMeters).clamp(0.0, 1.0),
+              strokeWidth: 4,
+              backgroundColor: AppColors.surfaceHigh,
+            ),
           ),
         ],
       ),
@@ -303,6 +472,12 @@ class _FinishView extends StatefulWidget {
 class _FinishViewState extends State<_FinishView> {
   late final TextEditingController _title;
   final _notes = TextEditingController();
+  WorkoutType _type = WorkoutType.none;
+  int? _rpe;
+  int? _gearId;
+  bool _gearTouched = false;
+  final List<String> _photos = [];
+  bool _saved = false;
 
   @override
   void initState() {
@@ -313,23 +488,52 @@ class _FinishViewState extends State<_FinishView> {
 
   @override
   void dispose() {
+    // Photos picked for an activity that was never saved are not kept.
+    if (!_saved && _photos.isNotEmpty) context.read<ActivitiesController>().discardPhotos(List.of(_photos));
     _title.dispose();
     _notes.dispose();
     super.dispose();
   }
 
+  Future<void> _addPhoto() async {
+    final camera = await askPhotoSource(context);
+    if (camera == null || !mounted) return;
+    try {
+      final paths = await context.read<ActivitiesController>().pickPhotos(camera: camera);
+      if (mounted) setState(() => _photos.addAll(paths));
+    } catch (e) {
+      if (mounted) showMessage(context, 'Foto tidak dapat ditambahkan: $e');
+    }
+  }
+
+  Future<void> _removePhoto(int i) async {
+    final path = _photos[i];
+    setState(() => _photos.removeAt(i));
+    await context.read<ActivitiesController>().discardPhotos([path]);
+  }
+
   Future<void> _save() async {
     final tracker = context.read<TrackerController>();
     final activities = context.read<ActivitiesController>();
+    final gear = context.read<GearController>();
     final shell = context.read<ShellController>();
     final weight = context.read<SettingsController>().value.weightKg;
     try {
-      final id = await tracker.save(title: _title.text, notes: _notes.text, weightKg: weight);
+      final id = await tracker.save(
+        title: _title.text,
+        notes: _notes.text,
+        weightKg: weight,
+        workoutType: _type,
+        perceivedExertion: _rpe,
+        gearId: _gearTouched ? _gearId : gear.defaultFor(tracker.sport)?.id,
+      );
       if (id == null) return;
-      await activities.load();
+      _saved = true;
+      if (_photos.isNotEmpty) await activities.attachPhotos(id, List.of(_photos));
+      await activities.onRecorded(id);
       if (!mounted) return;
       showMessage(context, 'Aktivitas disimpan.');
-      await shell.open<void>(AppTab.history, ActivityDetailPage(activityId: id));
+      await shell.open<void>(AppTab.home, ActivityDetailPage(activityId: id));
     } catch (e) {
       if (mounted) showMessage(context, 'Gagal menyimpan: $e');
     }
@@ -351,6 +555,7 @@ class _FinishViewState extends State<_FinishView> {
   Widget build(BuildContext context) {
     final t = context.watch<TrackerController>();
     final settings = context.watch<SettingsController>().value;
+    final gear = context.watch<GearController>();
     final unit = settings.unit;
     final hasRoute = t.points.length >= 2;
     return Scaffold(
@@ -403,18 +608,14 @@ class _FinishViewState extends State<_FinishView> {
               ),
             ),
           ],
-          const SizedBox(height: 18),
-          const Text('Judul aktivitas', style: TextStyle(fontWeight: FontWeight.w600)),
-          const SizedBox(height: 8),
+          const FieldLabel('Judul aktivitas'),
           TextField(
             controller: _title,
             maxLength: 80,
             textCapitalization: TextCapitalization.sentences,
             decoration: const InputDecoration(counterText: ''),
           ),
-          const SizedBox(height: 14),
-          const Text('Catatan (opsional)', style: TextStyle(fontWeight: FontWeight.w600)),
-          const SizedBox(height: 8),
+          const FieldLabel('Catatan (opsional)'),
           TextField(
             controller: _notes,
             maxLines: 3,
@@ -422,7 +623,22 @@ class _FinishViewState extends State<_FinishView> {
             textCapitalization: TextCapitalization.sentences,
             decoration: const InputDecoration(hintText: 'Bagaimana aktivitasmu?'),
           ),
-          const SizedBox(height: 10),
+          const FieldLabel('Foto'),
+          PhotoStrip(paths: _photos, onAdd: _addPhoto, onRemove: _removePhoto),
+          const FieldLabel('Jenis latihan'),
+          WorkoutTypeChips(value: _type, onChanged: (v) => setState(() => _type = v)),
+          const FieldLabel('Seberapa berat?'),
+          ExertionField(value: _rpe, onChanged: (v) => setState(() => _rpe = v)),
+          const FieldLabel('Perlengkapan'),
+          GearDropdown(
+            sport: t.sport,
+            value: _gearTouched ? _gearId : gear.defaultFor(t.sport)?.id,
+            onChanged: (id) => setState(() {
+              _gearTouched = true;
+              _gearId = id;
+            }),
+          ),
+          const SizedBox(height: 18),
           PrimaryButton(label: 'Simpan aktivitas', loading: t.busy, onPressed: hasRoute ? _save : null),
           const SizedBox(height: 10),
           SecondaryButton(label: 'Buang aktivitas', danger: true, onPressed: t.busy ? null : _discard),

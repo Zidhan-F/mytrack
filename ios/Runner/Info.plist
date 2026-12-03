@@ -32,6 +32,10 @@
 	<string>MY TRACK menggunakan GPS saat sesi olahraga sedang direkam, termasuk ketika layar terkunci.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>MY TRACK menggunakan GPS untuk merekam rute, jarak, dan pace olahragamu. Data disimpan hanya di perangkat.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>MY TRACK menggunakan kamera untuk menambahkan foto ke aktivitasmu. Foto disimpan hanya di perangkat.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>MY TRACK membuka galeri agar kamu dapat menambahkan foto ke aktivitas. Foto disimpan hanya di perangkat.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

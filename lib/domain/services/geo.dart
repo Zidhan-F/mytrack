@@ -59,15 +59,18 @@ class GeoBounds {
   double get centerLng => (minLng + maxLng) / 2;
   bool get isPoint => (maxLat - minLat).abs() < 1e-6 && (maxLng - minLng).abs() < 1e-6;
 
-  static GeoBounds? of(List<TrackPoint> points) {
-    if (points.isEmpty) return null;
-    var minLat = points.first.latitude, maxLat = minLat;
-    var minLng = points.first.longitude, maxLng = minLng;
-    for (final p in points) {
-      minLat = math.min(minLat, p.latitude);
-      maxLat = math.max(maxLat, p.latitude);
-      minLng = math.min(minLng, p.longitude);
-      maxLng = math.max(maxLng, p.longitude);
+  static GeoBounds? of(List<TrackPoint> points) => ofCoordinates([for (final p in points) (p.latitude, p.longitude)]);
+
+  /// Bounds of `(latitude, longitude)` pairs.
+  static GeoBounds? ofCoordinates(Iterable<(double, double)> coordinates) {
+    if (coordinates.isEmpty) return null;
+    var (minLat, minLng) = coordinates.first;
+    var maxLat = minLat, maxLng = minLng;
+    for (final (lat, lng) in coordinates) {
+      minLat = math.min(minLat, lat);
+      maxLat = math.max(maxLat, lat);
+      minLng = math.min(minLng, lng);
+      maxLng = math.max(maxLng, lng);
     }
     return GeoBounds(minLat, minLng, maxLat, maxLng);
   }
