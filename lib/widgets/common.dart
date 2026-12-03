@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../core/format.dart';
 import '../core/theme.dart';
 
 /// Rounded surface card used for every grouped block.
@@ -143,7 +144,8 @@ class MetricTile extends StatelessWidget {
               ),
             ),
           ),
-          if (unit != null) ...[
+          // "— m" reads as data; a bare dash clearly means "not available".
+          if (unit != null && value != placeholder) ...[
             const SizedBox(width: 4),
             Text(unit!, style: const TextStyle(color: AppColors.muted, fontSize: 12)),
           ],

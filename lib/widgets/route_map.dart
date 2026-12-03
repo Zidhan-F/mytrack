@@ -322,16 +322,19 @@ class _RoutePainter extends CustomPainter {
       minLng = math.min(minLng, p.longitude);
       maxLng = math.max(maxLng, p.longitude);
     }
-    // Equirectangular projection with latitude correction keeps the shape.
-    final cosLat = math.cos((minLat + maxLat) / 2 * math.pi / 180);
-    final spanX = math.max((maxLng - minLng) * cosLat, 1e-5);
-    final spanY = math.max(maxLat - minLat, 1e-5);
-    const pad = 28.0;
-    final scale = math.min((size.width - 2 * pad) / spanX, (size.height - 2 * pad) / spanY);
-    final offsetX = (size.width - spanX * scale) / 2;
-    final offsetY = (size.height - spanY * scale) / 2;
+    // Equirectangular projection around the route centre; latitude
+    // correction keeps the shape. A minimum span of ~100 m stops a single
+    // fix or a brand-new route from being zoomed in absurdly, and the bottom
+    // inset keeps the route clear of the caption.
+    const minSpan = 0.0009, padX = 26.0, padTop = 26.0, padBottom = 46.0;
+    final centerLat = (minLat + maxLat) / 2, centerLng = (minLng + maxLng) / 2;
+    final cosLat = math.cos(centerLat * math.pi / 180);
+    final spanX = math.max((maxLng - minLng) * cosLat, minSpan);
+    final spanY = math.max(maxLat - minLat, minSpan);
+    final scale = math.min((size.width - 2 * padX) / spanX, (size.height - padTop - padBottom) / spanY);
+    final mid = Offset(size.width / 2, padTop + (size.height - padTop - padBottom) / 2);
     Offset project(double lat, double lng) =>
-        Offset(offsetX + (lng - minLng) * cosLat * scale, size.height - (offsetY + (lat - minLat) * scale));
+        mid + Offset((lng - centerLng) * cosLat * scale, -(lat - centerLat) * scale);
 
     final outline = Paint()
       ..color = Colors.black
