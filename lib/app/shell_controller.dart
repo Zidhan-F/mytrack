@@ -1,0 +1,58 @@
+import 'package:material_ui/material_ui.dart';
+
+enum AppTab {
+  home('Home', Icons.home_outlined, Icons.home_rounded),
+  record('Record', Icons.location_on_outlined, Icons.location_on),
+  history('History', Icons.history_rounded, Icons.history_rounded),
+  stats('Stats', Icons.bar_chart_rounded, Icons.bar_chart_rounded),
+  settings('Settings', Icons.settings_outlined, Icons.settings);
+
+  const AppTab(this.label, this.icon, this.selectedIcon);
+  final String label;
+  final IconData icon;
+  final IconData selectedIcon;
+}
+
+/// Bottom navigation state. Each tab owns a nested navigator so the bottom
+/// bar stays visible on detail pages, as in the design.
+class ShellController extends ChangeNotifier {
+  AppTab _tab = AppTab.home;
+  final Map<AppTab, GlobalKey<NavigatorState>> navigatorKeys = {
+    for (final t in AppTab.values) t: GlobalKey<NavigatorState>(debugLabel: 'nav-${t.name}'),
+  };
+
+  AppTab get tab => _tab;
+
+  NavigatorState? navigator(AppTab tab) => navigatorKeys[tab]!.currentState;
+
+  /// Switches tab; tapping the current tab again pops it to its root.
+  void select(AppTab tab, {bool popToRoot = false}) {
+    if (tab == _tab || popToRoot) {
+      navigator(tab)?.popUntil((r) => r.isFirst);
+    }
+    if (tab == _tab) return;
+    _tab = tab;
+    notifyListeners();
+  }
+
+  /// Pushes [page] on the navigator of [tab] after switching to it.
+  Future<T?> open<T>(AppTab tab, Widget page) {
+    select(tab, popToRoot: tab != _tab);
+    return navigator(tab)!.push<T>(MaterialPageRoute(builder: (_) => page));
+  }
+
+  /// Handles the system back button: pops the nested navigator first, then
+  /// returns to Home before leaving the app.
+  bool handleBack() {
+    final nav = navigator(_tab);
+    if (nav != null && nav.canPop()) {
+      nav.pop();
+      return true;
+    }
+    if (_tab != AppTab.home) {
+      select(AppTab.home);
+      return true;
+    }
+    return false;
+  }
+}

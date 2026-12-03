@@ -17,8 +17,8 @@ double? speedPerHour(double meters, int seconds, {double unitMeters = 1000}) {
   return (meters / unitMeters) / (seconds / 3600);
 }
 
-class Split {
-  const Split({
+class SplitTime {
+  const SplitTime({
     required this.index,
     required this.distanceMeters,
     required this.seconds,
@@ -40,10 +40,10 @@ class Split {
 }
 
 /// Splits per [unitMeters] using active time, interpolated at each boundary.
-List<Split> computeSplits(List<TrackPoint> points, {double unitMeters = 1000}) {
+List<SplitTime> computeSplits(List<TrackPoint> points, {double unitMeters = 1000}) {
   if (points.length < 2) return const [];
   final cum = cumulativeDistances(points);
-  final splits = <Split>[];
+  final splits = <SplitTime>[];
   var nextMark = unitMeters;
   var lastMarkTime = points.first.elapsedSeconds.toDouble();
 
@@ -53,13 +53,15 @@ List<Split> computeSplits(List<TrackPoint> points, {double unitMeters = 1000}) {
       final t0 = points[i - 1].elapsedSeconds.toDouble(), t1 = points[i].elapsedSeconds.toDouble();
       final fraction = d1 > d0 ? (nextMark - d0) / (d1 - d0) : 1.0;
       final markTime = t0 + (t1 - t0) * fraction;
-      splits.add(Split(
-        index: splits.length + 1,
-        distanceMeters: unitMeters,
-        seconds: math.max(0, (markTime - lastMarkTime).round()),
-        isPartial: false,
-        unitMeters: unitMeters,
-      ));
+      splits.add(
+        SplitTime(
+          index: splits.length + 1,
+          distanceMeters: unitMeters,
+          seconds: math.max(0, (markTime - lastMarkTime).round()),
+          isPartial: false,
+          unitMeters: unitMeters,
+        ),
+      );
       lastMarkTime = markTime;
       nextMark += unitMeters;
     }
@@ -68,13 +70,15 @@ List<Split> computeSplits(List<TrackPoint> points, {double unitMeters = 1000}) {
   final remaining = cum.last - (nextMark - unitMeters);
   final remainingSeconds = (points.last.elapsedSeconds - lastMarkTime).round();
   if (remaining >= unitMeters * 0.05 && remainingSeconds > 0) {
-    splits.add(Split(
-      index: splits.length + 1,
-      distanceMeters: remaining,
-      seconds: remainingSeconds,
-      isPartial: true,
-      unitMeters: unitMeters,
-    ));
+    splits.add(
+      SplitTime(
+        index: splits.length + 1,
+        distanceMeters: remaining,
+        seconds: remainingSeconds,
+        isPartial: true,
+        unitMeters: unitMeters,
+      ),
+    );
   }
   return splits;
 }
@@ -161,12 +165,12 @@ double? estimateCalories({
       final met = kmh < 16
           ? 4.0
           : kmh < 19
-              ? 6.8
-              : kmh < 22
-                  ? 8.0
-                  : kmh < 25
-                      ? 10.0
-                      : 12.0;
+          ? 6.8
+          : kmh < 22
+          ? 8.0
+          : kmh < 25
+          ? 10.0
+          : 12.0;
       return met * weightKg * (activeSeconds / 3600);
   }
 }

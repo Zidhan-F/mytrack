@@ -1,0 +1,261 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+import 'package:provider/provider.dart';
+
+import '../../app/activities_controller.dart';
+import '../../app/settings_controller.dart';
+import '../../core/format.dart';
+import '../../core/theme.dart';
+import '../../domain/models/app_settings.dart';
+import '../../widgets/common.dart';
+import '../../widgets/route_map.dart';
+import '../record/map_style_sheet.dart';
+import '../stats/goals_page.dart';
+import 'privacy_page.dart';
+
+/// 11 · Pengaturan.
+class SettingsPage extends StatefulWidget {
+  const SettingsPage({super.key});
+
+  @override
+  State<SettingsPage> createState() => _SettingsPageState();
+}
+
+class _SettingsPageState extends State<SettingsPage> {
+  late final Future<PackageInfo> _info = PackageInfo.fromPlatform();
+
+  Future<void> _pickUnit(SettingsController settings) async {
+    final unit = await showModalBottomSheet<DistanceUnit>(
+      context: context,
+      useRootNavigator: true,
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final u in DistanceUnit.values)
+              ListTile(
+                title: Text('${u.label} (${u.symbol})'),
+                subtitle: Text('Pace per ${u.symbol}, kecepatan ${u.speedSymbol}'),
+                trailing: u == settings.value.unit ? const Icon(Icons.check_rounded) : null,
+                onTap: () => Navigator.pop(c, u),
+              ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+    if (unit != null) await settings.setUnit(unit);
+  }
+
+  Future<void> _editWeight(SettingsController settings) async {
+    final activities = context.read<ActivitiesController>();
+    final result = await showDialog<_WeightResult>(
+      context: context,
+      builder: (_) => _WeightDialog(initial: settings.value.weightKg),
+    );
+    if (result == null) return;
+    await settings.setWeight(result.kg);
+    await activities.recomputeCalories(result.kg);
+    if (mounted) {
+      showMessage(context, result.kg == null ? 'Berat badan dihapus.' : 'Estimasi kalori diperbarui.');
+    }
+  }
+
+  void _about(PackageInfo? info) {
+    showAboutDialog(
+      context: context,
+      useRootNavigator: true,
+      applicationName: 'MY TRACK',
+      applicationVersion: info == null ? null : 'v${info.version} (${info.buildNumber})',
+      applicationIcon: ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: Image.asset('assets/images/app_icon.png', width: 56, height: 56),
+      ),
+      applicationLegalese: 'Own Your Journey.\nAplikasi pribadi, tanpa akun dan tanpa server.',
+      children: const [SizedBox(height: 12), Text('Font Inter dilisensikan di bawah SIL Open Font License 1.1.')],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = context.watch<SettingsController>();
+    final s = controller.value;
+    final maps = context.watch<MapsAvailability?>()?.enabled ?? false;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Pengaturan'), centerTitle: false),
+      body: FutureBuilder<PackageInfo>(
+        future: _info,
+        builder: (context, snapshot) {
+          final info = snapshot.data;
+          return ListView(
+            padding: pagePadding,
+            children: [
+              SectionCard(
+                child: Row(
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(14),
+                      child: Image.asset('assets/images/app_icon.png', width: 60, height: 60),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('MY TRACK', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                          const SizedBox(height: 2),
+                          const Text(
+                            'Personal fitness tracker',
+                            style: TextStyle(color: AppColors.muted, fontSize: 13),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Mode lokal · v${info?.version ?? '1.0.0'}',
+                            style: const TextStyle(color: AppColors.muted, fontSize: 13),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SectionTitle('Preferensi'),
+              SettingsGroup(
+                children: [
+                  SettingsTile(
+                    title: 'Satuan jarak',
+                    subtitle: '${s.unit.label} & menit${s.unit.paceSymbol}',
+                    trailing: TrailingText(s.unit.symbol),
+                    onTap: () => _pickUnit(controller),
+                  ),
+                  const SettingsTile(title: 'Tema', subtitle: 'Electric Lime / Dark', trailing: TrailingText('Dark')),
+                  SettingsTile(
+                    title: 'Jenis peta',
+                    subtitle: maps ? 'Google Maps' : 'Google Maps belum dikonfigurasi · pratinjau rute',
+                    trailing: TrailingText(s.mapStyle.label),
+                    onTap: () => showMapStyleSheet(context),
+                  ),
+                  SettingsTile(
+                    title: 'Berat badan (opsional)',
+                    subtitle: 'Untuk estimasi kalori',
+                    trailing: TrailingText(
+                      s.weightKg == null ? 'Belum diisi' : '${formatOptional(s.weightKg, decimals: 1)} kg',
+                    ),
+                    onTap: () => _editWeight(controller),
+                  ),
+                  SettingsTile(
+                    title: 'Jeda otomatis',
+                    subtitle: 'Hentikan waktu saat kamu berhenti bergerak',
+                    trailing: Switch(value: s.autoPause, onChanged: controller.setAutoPause),
+                    onTap: () => controller.setAutoPause(!s.autoPause),
+                  ),
+                  SettingsTile(
+                    title: 'Target mingguan',
+                    subtitle: 'Jarak per minggu',
+                    trailing: TrailingText(
+                      '${formatDistance(s.weeklyGoalKm * 1000, s.unit, decimals: 0)} ${s.unit.symbol}',
+                    ),
+                    onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const GoalsPage())),
+                  ),
+                ],
+              ),
+              const SectionTitle('Data & privasi'),
+              SettingsGroup(
+                children: [
+                  SettingsTile(
+                    title: 'Privasi & data',
+                    subtitle: 'Penyimpanan, izin, ekspor & hapus data',
+                    trailing: const Icon(Icons.chevron_right_rounded, color: AppColors.muted),
+                    onTap: () =>
+                        Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PrivacyPage())),
+                  ),
+                  SettingsTile(
+                    title: 'Tentang aplikasi',
+                    subtitle: 'Versi, lisensi',
+                    trailing: TrailingText(info?.version ?? '1.0.0'),
+                    onTap: () => _about(info),
+                  ),
+                ],
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _WeightResult {
+  const _WeightResult(this.kg);
+  final double? kg;
+}
+
+class _WeightDialog extends StatefulWidget {
+  const _WeightDialog({required this.initial});
+  final double? initial;
+
+  @override
+  State<_WeightDialog> createState() => _WeightDialogState();
+}
+
+class _WeightDialogState extends State<_WeightDialog> {
+  late final _controller = TextEditingController(
+    text: widget.initial == null ? '' : formatOptional(widget.initial, decimals: 1),
+  );
+  String? _error;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final v = parseDecimal(_controller.text);
+    if (v == null || !AppSettings.isValidWeight(v)) {
+      setState(
+        () => _error = 'Masukkan berat ${AppSettings.minWeightKg.round()}–${AppSettings.maxWeightKg.round()} kg',
+      );
+      return;
+    }
+    Navigator.pop(context, _WeightResult(v));
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Berat badan'),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Hanya dipakai untuk estimasi kalori dan disimpan di perangkat.',
+          style: TextStyle(color: AppColors.muted, fontSize: 13),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _controller,
+          autofocus: true,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: InputDecoration(suffixText: 'kg', errorText: _error),
+          onSubmitted: (_) => _submit(),
+        ),
+      ],
+    ),
+    actions: [
+      if (widget.initial != null)
+        TextButton(
+          onPressed: () => Navigator.pop(context, const _WeightResult(null)),
+          style: TextButton.styleFrom(foregroundColor: AppColors.error),
+          child: const Text('Hapus'),
+        ),
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        style: TextButton.styleFrom(foregroundColor: AppColors.muted),
+        child: const Text('Batal'),
+      ),
+      TextButton(onPressed: _submit, child: const Text('Simpan')),
+    ],
+  );
+}

@@ -63,12 +63,12 @@ String defaultTitle(String sportLabel, DateTime startedAt) {
   final part = h < 4
       ? 'malam'
       : h < 11
-          ? 'pagi'
-          : h < 15
-              ? 'siang'
-              : h < 19
-                  ? 'sore'
-                  : 'malam';
+      ? 'pagi'
+      : h < 15
+      ? 'siang'
+      : h < 19
+      ? 'sore'
+      : 'malam';
   return '$sportLabel $part';
 }
 

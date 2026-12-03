@@ -69,20 +69,20 @@ abstract final class BackupCodec {
   }
 
   static Map<String, Object?> _activityToJson(Activity a) => {
-        'sport': a.sport.id,
-        'title': a.title,
-        'notes': a.notes,
-        'startedAt': a.startedAt.toUtc().toIso8601String(),
-        if (a.endedAt != null) 'endedAt': a.endedAt!.toUtc().toIso8601String(),
-        'activeSeconds': a.activeSeconds,
-        'distanceMeters': a.distanceMeters,
-        if (a.elevationGainMeters != null) 'elevationGainMeters': a.elevationGainMeters,
-        if (a.caloriesKcal != null) 'caloriesKcal': a.caloriesKcal,
-        if (a.best1kSeconds != null) 'best1kSeconds': a.best1kSeconds,
-        if (a.best5kSeconds != null) 'best5kSeconds': a.best5kSeconds,
-        if (a.best10kSeconds != null) 'best10kSeconds': a.best10kSeconds,
-        'points': [for (final p in a.points) p.toJson()],
-      };
+    'sport': a.sport.id,
+    'title': a.title,
+    'notes': a.notes,
+    'startedAt': a.startedAt.toUtc().toIso8601String(),
+    if (a.endedAt != null) 'endedAt': a.endedAt!.toUtc().toIso8601String(),
+    'activeSeconds': a.activeSeconds,
+    'distanceMeters': a.distanceMeters,
+    if (a.elevationGainMeters != null) 'elevationGainMeters': a.elevationGainMeters,
+    if (a.caloriesKcal != null) 'caloriesKcal': a.caloriesKcal,
+    if (a.best1kSeconds != null) 'best1kSeconds': a.best1kSeconds,
+    if (a.best5kSeconds != null) 'best5kSeconds': a.best5kSeconds,
+    if (a.best10kSeconds != null) 'best10kSeconds': a.best10kSeconds,
+    'points': [for (final p in a.points) p.toJson()],
+  };
 
   static Activity _activityFromJson(Map<String, Object?> j) {
     final sport = Sport.fromId(j['sport'] as String?);
@@ -120,27 +120,31 @@ abstract final class BackupCodec {
       final p = Map<String, Object?>.from(raw! as Map);
       final second = (p['second'] as num?)?.toInt() ?? 0;
       final alt = (p['alt'] as num?)?.toDouble();
-      points.add(TrackPoint(
-        timestamp: started.add(Duration(seconds: second)),
-        elapsedSeconds: second,
-        latitude: (p['lat']! as num).toDouble(),
-        longitude: (p['lng']! as num).toDouble(),
-        accuracy: (p['acc'] as num?)?.toDouble() ?? 0,
-        segment: (p['segment'] as num?)?.toInt() ?? 0,
-        altitude: alt == 0 ? null : alt,
-      ));
+      points.add(
+        TrackPoint(
+          timestamp: started.add(Duration(seconds: second)),
+          elapsedSeconds: second,
+          latitude: (p['lat']! as num).toDouble(),
+          longitude: (p['lng']! as num).toDouble(),
+          accuracy: (p['acc'] as num?)?.toDouble() ?? 0,
+          segment: (p['segment'] as num?)?.toInt() ?? 0,
+          altitude: alt == 0 ? null : alt,
+        ),
+      );
     }
     final seconds = _nonNegativeInt(j['seconds']);
-    return _withMetrics(Activity(
-      sport: sport,
-      title: _title(j['title'], sport),
-      notes: j['notes'] as String? ?? '',
-      startedAt: started,
-      endedAt: started.add(Duration(seconds: seconds)),
-      activeSeconds: seconds,
-      distanceMeters: j['meters'] == null ? totalDistance(points) : _nonNegativeDouble(j['meters']),
-      points: points,
-    ));
+    return _withMetrics(
+      Activity(
+        sport: sport,
+        title: _title(j['title'], sport),
+        notes: j['notes'] as String? ?? '',
+        startedAt: started,
+        endedAt: started.add(Duration(seconds: seconds)),
+        activeSeconds: seconds,
+        distanceMeters: j['meters'] == null ? totalDistance(points) : _nonNegativeDouble(j['meters']),
+        points: points,
+      ),
+    );
   }
 
   static Activity _withMetrics(Activity a) {

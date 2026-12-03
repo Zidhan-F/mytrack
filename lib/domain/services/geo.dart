@@ -9,13 +9,12 @@ double haversineMeters(double lat1, double lng1, double lat2, double lng2) {
   const rad = math.pi / 180;
   final dLat = (lat2 - lat1) * rad;
   final dLng = (lng2 - lng1) * rad;
-  final a = math.pow(math.sin(dLat / 2), 2) +
-      math.cos(lat1 * rad) * math.cos(lat2 * rad) * math.pow(math.sin(dLng / 2), 2);
+  final a =
+      math.pow(math.sin(dLat / 2), 2) + math.cos(lat1 * rad) * math.cos(lat2 * rad) * math.pow(math.sin(dLng / 2), 2);
   return 2 * earthRadiusMeters * math.asin(math.sqrt(a.clamp(0, 1).toDouble()));
 }
 
-double pointDistance(TrackPoint a, TrackPoint b) =>
-    haversineMeters(a.latitude, a.longitude, b.latitude, b.longitude);
+double pointDistance(TrackPoint a, TrackPoint b) => haversineMeters(a.latitude, a.longitude, b.latitude, b.longitude);
 
 /// Sum of distances between consecutive points of the same segment.
 /// Segment boundaries (pauses, GPS gaps) are never bridged.

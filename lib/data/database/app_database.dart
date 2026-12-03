@@ -74,9 +74,7 @@ abstract final class AppDatabase {
   /// Moves MVP v1 JSON payload rows into the normalised schema.
   static Future<void> _migrateV1ToV2(Database db) async {
     await createSchema(db);
-    final hasLegacy = (await db.rawQuery(
-      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'workouts'",
-    ))
+    final hasLegacy = (await db.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'workouts'"))
         .isNotEmpty;
     if (!hasLegacy) return;
 
@@ -139,25 +137,25 @@ abstract final class AppDatabase {
   }
 
   static Map<String, Object?> pointRow(int activityId, TrackPoint p) => {
-        'activity_id': activityId,
-        'ts': p.timestamp.millisecondsSinceEpoch,
-        'elapsed_s': p.elapsedSeconds,
-        'lat': p.latitude,
-        'lng': p.longitude,
-        'accuracy': p.accuracy,
-        'altitude': p.altitude,
-        'speed': p.speed,
-        'segment': p.segment,
-      };
+    'activity_id': activityId,
+    'ts': p.timestamp.millisecondsSinceEpoch,
+    'elapsed_s': p.elapsedSeconds,
+    'lat': p.latitude,
+    'lng': p.longitude,
+    'accuracy': p.accuracy,
+    'altitude': p.altitude,
+    'speed': p.speed,
+    'segment': p.segment,
+  };
 
   static TrackPoint pointFromRow(Map<String, Object?> r) => TrackPoint(
-        timestamp: DateTime.fromMillisecondsSinceEpoch(r['ts']! as int),
-        elapsedSeconds: r['elapsed_s']! as int,
-        latitude: (r['lat']! as num).toDouble(),
-        longitude: (r['lng']! as num).toDouble(),
-        accuracy: (r['accuracy']! as num).toDouble(),
-        altitude: (r['altitude'] as num?)?.toDouble(),
-        speed: (r['speed'] as num?)?.toDouble(),
-        segment: r['segment']! as int,
-      );
+    timestamp: DateTime.fromMillisecondsSinceEpoch(r['ts']! as int),
+    elapsedSeconds: r['elapsed_s']! as int,
+    latitude: (r['lat']! as num).toDouble(),
+    longitude: (r['lng']! as num).toDouble(),
+    accuracy: (r['accuracy']! as num).toDouble(),
+    altitude: (r['altitude'] as num?)?.toDouble(),
+    speed: (r['speed'] as num?)?.toDouble(),
+    segment: r['segment']! as int,
+  );
 }

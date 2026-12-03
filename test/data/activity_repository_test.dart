@@ -91,7 +91,9 @@ void main() {
       options: OpenDatabaseOptions(
         version: 1,
         singleInstance: false,
-        onCreate: (d, _) => d.execute('CREATE TABLE workouts (id INTEGER PRIMARY KEY AUTOINCREMENT, started TEXT NOT NULL, payload TEXT NOT NULL)'),
+        onCreate: (d, _) => d.execute(
+          'CREATE TABLE workouts (id INTEGER PRIMARY KEY AUTOINCREMENT, started TEXT NOT NULL, payload TEXT NOT NULL)',
+        ),
       ),
     );
     final payload = {

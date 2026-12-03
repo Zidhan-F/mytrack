@@ -62,14 +62,13 @@ class AppSettings {
     bool clearWeight = false,
     double? weeklyGoalKm,
     bool? autoPause,
-  }) =>
-      AppSettings(
-        unit: unit ?? this.unit,
-        mapStyle: mapStyle ?? this.mapStyle,
-        weightKg: clearWeight ? null : (weightKg ?? this.weightKg),
-        weeklyGoalKm: weeklyGoalKm ?? this.weeklyGoalKm,
-        autoPause: autoPause ?? this.autoPause,
-      );
+  }) => AppSettings(
+    unit: unit ?? this.unit,
+    mapStyle: mapStyle ?? this.mapStyle,
+    weightKg: clearWeight ? null : (weightKg ?? this.weightKg),
+    weeklyGoalKm: weeklyGoalKm ?? this.weeklyGoalKm,
+    autoPause: autoPause ?? this.autoPause,
+  );
 
   static bool isValidGoal(double km) => km.isFinite && km >= minGoalKm && km <= maxGoalKm;
   static bool isValidWeight(double kg) => kg.isFinite && kg >= minWeightKg && kg <= maxWeightKg;

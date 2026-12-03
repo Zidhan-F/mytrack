@@ -49,8 +49,8 @@ abstract final class GpxCodec {
   }
 
   static String _type(Sport s) => switch (s) {
-        Sport.run => 'running',
-        Sport.walk => 'walking',
-        Sport.ride => 'cycling',
-      };
+    Sport.run => 'running',
+    Sport.walk => 'walking',
+    Sport.ride => 'cycling',
+  };
 }

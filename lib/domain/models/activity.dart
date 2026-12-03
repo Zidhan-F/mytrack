@@ -77,24 +77,23 @@ class Activity {
     int? best10kSeconds,
     ActivityStatus? status,
     List<TrackPoint>? points,
-  }) =>
-      Activity(
-        id: id ?? this.id,
-        sport: sport ?? this.sport,
-        title: title ?? this.title,
-        notes: notes ?? this.notes,
-        startedAt: startedAt ?? this.startedAt,
-        endedAt: endedAt ?? this.endedAt,
-        activeSeconds: activeSeconds ?? this.activeSeconds,
-        distanceMeters: distanceMeters ?? this.distanceMeters,
-        elevationGainMeters: elevationGainMeters ?? this.elevationGainMeters,
-        caloriesKcal: caloriesKcal ?? this.caloriesKcal,
-        best1kSeconds: best1kSeconds ?? this.best1kSeconds,
-        best5kSeconds: best5kSeconds ?? this.best5kSeconds,
-        best10kSeconds: best10kSeconds ?? this.best10kSeconds,
-        status: status ?? this.status,
-        points: points ?? this.points,
-      );
+  }) => Activity(
+    id: id ?? this.id,
+    sport: sport ?? this.sport,
+    title: title ?? this.title,
+    notes: notes ?? this.notes,
+    startedAt: startedAt ?? this.startedAt,
+    endedAt: endedAt ?? this.endedAt,
+    activeSeconds: activeSeconds ?? this.activeSeconds,
+    distanceMeters: distanceMeters ?? this.distanceMeters,
+    elevationGainMeters: elevationGainMeters ?? this.elevationGainMeters,
+    caloriesKcal: caloriesKcal ?? this.caloriesKcal,
+    best1kSeconds: best1kSeconds ?? this.best1kSeconds,
+    best5kSeconds: best5kSeconds ?? this.best5kSeconds,
+    best10kSeconds: best10kSeconds ?? this.best10kSeconds,
+    status: status ?? this.status,
+    points: points ?? this.points,
+  );
 
   @override
   String toString() => 'Activity($id, ${sport.id}, $title, ${distanceMeters.toStringAsFixed(0)} m)';

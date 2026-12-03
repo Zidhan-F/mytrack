@@ -58,8 +58,22 @@ void main() {
   });
 
   test('personal records per sport', () {
-    final a = activity(id: 1, startedAt: DateTime(2026, 11, 15), meters: 10240, seconds: 3720, best1k: 312, best5k: 1720);
-    final b = activity(id: 2, startedAt: DateTime(2026, 11, 20), meters: 5000, seconds: 1500, best1k: 290, best5k: 1500);
+    final a = activity(
+      id: 1,
+      startedAt: DateTime(2026, 11, 15),
+      meters: 10240,
+      seconds: 3720,
+      best1k: 312,
+      best5k: 1720,
+    );
+    final b = activity(
+      id: 2,
+      startedAt: DateTime(2026, 11, 20),
+      meters: 5000,
+      seconds: 1500,
+      best1k: 290,
+      best5k: 1500,
+    );
     final ride = activity(id: 3, sport: Sport.ride, startedAt: DateTime(2026, 11, 21), meters: 40000, seconds: 7200);
     final r = recordsFor([a, b, ride], Sport.run);
     expect(r.longestDistance!.activity.id, 1);

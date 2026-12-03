@@ -1,0 +1,462 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../core/theme.dart';
+
+/// Rounded surface card used for every grouped block.
+class SectionCard extends StatelessWidget {
+  const SectionCard({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.all(16),
+    this.onTap,
+    this.color = AppColors.surface,
+  });
+
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  final VoidCallback? onTap;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final content = Padding(padding: padding, child: child);
+    return Material(
+      color: color,
+      borderRadius: BorderRadius.circular(AppRadius.card),
+      clipBehavior: Clip.antiAlias,
+      child: onTap == null ? content : InkWell(onTap: onTap, child: content),
+    );
+  }
+}
+
+/// Small uppercase label, e.g. `JARAK MINGGU INI`.
+class Eyebrow extends StatelessWidget {
+  const Eyebrow(this.text, {super.key, this.color = AppColors.muted});
+  final String text;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    text.toUpperCase(),
+    style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.6),
+  );
+}
+
+/// Section heading between cards.
+class SectionTitle extends StatelessWidget {
+  const SectionTitle(this.text, {super.key, this.action, this.onAction});
+  final String text;
+  final String? action;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 22, bottom: 10),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(text, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+        ),
+        if (action != null)
+          GestureDetector(
+            onTap: onAction,
+            child: Text(
+              action!,
+              style: const TextStyle(color: AppColors.lime, fontSize: 13, fontWeight: FontWeight.w600),
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
+/// Large lime number with a small unit, e.g. `12.48 km`.
+class BigMetric extends StatelessWidget {
+  const BigMetric(this.value, {super.key, this.unit, this.size = 44, this.color = AppColors.lime});
+  final String value;
+  final String? unit;
+  final double size;
+  final Color color;
+
+  /// Scales down instead of overflowing when a long value meets a narrow column.
+  @override
+  Widget build(BuildContext context) => FittedBox(
+    fit: BoxFit.scaleDown,
+    alignment: Alignment.centerLeft,
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      children: [
+        Text(
+          value,
+          style: TextStyle(
+            color: color,
+            fontSize: size,
+            fontWeight: FontWeight.w800,
+            letterSpacing: -1,
+            height: 1.05,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+        if (unit != null) ...[
+          const SizedBox(width: 6),
+          Text(
+            unit!,
+            style: const TextStyle(color: AppColors.muted, fontSize: 14, fontWeight: FontWeight.w500),
+          ),
+        ],
+      ],
+    ),
+  );
+}
+
+/// Label + value + unit, used in two-column metric grids.
+class MetricTile extends StatelessWidget {
+  const MetricTile({super.key, required this.label, required this.value, this.unit, this.valueSize = 24});
+  final String label;
+  final String value;
+  final String? unit;
+  final double valueSize;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Text(label, style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+      const SizedBox(height: 4),
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.baseline,
+        textBaseline: TextBaseline.alphabetic,
+        children: [
+          Flexible(
+            child: Text(
+              value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: valueSize,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.5,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+          if (unit != null) ...[
+            const SizedBox(width: 4),
+            Text(unit!, style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+          ],
+        ],
+      ),
+    ],
+  );
+}
+
+/// Two-column grid of [MetricTile]s.
+class MetricGrid extends StatelessWidget {
+  const MetricGrid({super.key, required this.tiles, this.spacing = 16});
+  final List<Widget> tiles;
+  final double spacing;
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = <Widget>[];
+    for (var i = 0; i < tiles.length; i += 2) {
+      if (i > 0) rows.add(SizedBox(height: spacing));
+      rows.add(
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: tiles[i]),
+            const SizedBox(width: 12),
+            Expanded(child: i + 1 < tiles.length ? tiles[i + 1] : const SizedBox()),
+          ],
+        ),
+      );
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: rows);
+  }
+}
+
+/// Small rounded status label, e.g. `● MEREKAM`.
+class StatusPill extends StatelessWidget {
+  const StatusPill({super.key, required this.label, this.color = AppColors.lime, this.icon});
+  final String label;
+  final Color color;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+    decoration: BoxDecoration(color: color.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(20)),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (icon != null)
+          Icon(icon, size: 12, color: color)
+        else
+          Container(
+            width: 7,
+            height: 7,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+        const SizedBox(width: 6),
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 0.4),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Single-select pill chips (sport, filter, period).
+class PillChips<T> extends StatelessWidget {
+  const PillChips({
+    super.key,
+    required this.options,
+    required this.selected,
+    required this.label,
+    required this.onSelected,
+  });
+
+  final List<T> options;
+  final T selected;
+  final String Function(T) label;
+  final ValueChanged<T>? onSelected;
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    scrollDirection: Axis.horizontal,
+    child: Row(
+      children: [
+        for (final o in options)
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: Semantics(
+              selected: o == selected,
+              button: true,
+              child: Material(
+                color: o == selected ? AppColors.lime : AppColors.surface,
+                borderRadius: BorderRadius.circular(20),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(20),
+                  onTap: onSelected == null ? null : () => onSelected!(o),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 36, minWidth: 48),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                      child: Center(
+                        widthFactor: 1,
+                        child: Text(
+                          label(o),
+                          style: TextStyle(
+                            color: o == selected ? Colors.black : AppColors.text,
+                            fontWeight: o == selected ? FontWeight.w700 : FontWeight.w500,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
+/// Full-width lime button with optional icon.
+class PrimaryButton extends StatelessWidget {
+  const PrimaryButton({super.key, required this.label, required this.onPressed, this.icon, this.loading = false});
+  final String label;
+  final VoidCallback? onPressed;
+  final IconData? icon;
+  final bool loading;
+
+  @override
+  Widget build(BuildContext context) => FilledButton(
+    onPressed: loading ? null : onPressed,
+    child: loading
+        ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.black))
+        : Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[Icon(icon, size: 22), const SizedBox(width: 8)],
+              Text(label),
+            ],
+          ),
+  );
+}
+
+/// Neutral full-width button on surface colour.
+class SecondaryButton extends StatelessWidget {
+  const SecondaryButton({super.key, required this.label, required this.onPressed, this.icon, this.danger = false});
+  final String label;
+  final VoidCallback? onPressed;
+  final IconData? icon;
+  final bool danger;
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = danger ? AppColors.error : AppColors.text;
+    return SizedBox(
+      width: double.infinity,
+      height: 52,
+      child: Material(
+        color: danger ? AppColors.errorTint : AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadius.button + 4),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppRadius.button + 4),
+          onTap: onPressed,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (icon != null) ...[Icon(icon, size: 20, color: fg), const SizedBox(width: 8)],
+              Text(
+                label,
+                style: TextStyle(color: fg, fontWeight: FontWeight.w700, fontSize: 15),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Grouped list of settings rows inside one card.
+class SettingsGroup extends StatelessWidget {
+  const SettingsGroup({super.key, required this.children});
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => SectionCard(
+    padding: EdgeInsets.zero,
+    child: Column(
+      children: [
+        for (var i = 0; i < children.length; i++) ...[if (i > 0) const Divider(indent: 16, endIndent: 16), children[i]],
+      ],
+    ),
+  );
+}
+
+class SettingsTile extends StatelessWidget {
+  const SettingsTile({super.key, required this.title, this.subtitle, this.trailing, this.onTap, this.leading});
+  final String title;
+  final String? subtitle;
+  final Widget? trailing;
+  final Widget? leading;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+    onTap: onTap,
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 60),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: Row(
+          children: [
+            if (leading != null) ...[leading!, const SizedBox(width: 14)],
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                  if (subtitle != null) ...[
+                    const SizedBox(height: 3),
+                    Text(subtitle!, style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+                  ],
+                ],
+              ),
+            ),
+            if (trailing != null) ...[const SizedBox(width: 12), trailing!],
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// Muted text for the right side of settings rows.
+class TrailingText extends StatelessWidget {
+  const TrailingText(this.text, {super.key});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Text(text, style: const TextStyle(color: AppColors.muted, fontSize: 14));
+}
+
+/// Rounded icon box used by activity rows and performance links.
+class IconBox extends StatelessWidget {
+  const IconBox(this.icon, {super.key, this.size = 44});
+  final IconData icon;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: size,
+    height: size,
+    decoration: BoxDecoration(color: AppColors.limeTint, borderRadius: BorderRadius.circular(12)),
+    child: Icon(icon, color: AppColors.lime, size: size * 0.5),
+  );
+}
+
+/// Footnote under cards.
+class Footnote extends StatelessWidget {
+  const Footnote(this.text, {super.key});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 12),
+    child: Text(text, style: const TextStyle(color: AppColors.muted, fontSize: 12, height: 1.45)),
+  );
+}
+
+/// Confirmation dialog; resolves to `true` when confirmed.
+Future<bool> confirmAction(
+  BuildContext context, {
+  required String title,
+  required String message,
+  String confirm = 'Ya',
+  bool destructive = false,
+}) async {
+  final result = await showDialog<bool>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: Text(title),
+      content: Text(message),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(c, false),
+          style: TextButton.styleFrom(foregroundColor: AppColors.muted),
+          child: const Text('Batal'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(c, true),
+          style: TextButton.styleFrom(foregroundColor: destructive ? AppColors.error : AppColors.lime),
+          child: Text(confirm),
+        ),
+      ],
+    ),
+  );
+  return result ?? false;
+}
+
+void showMessage(BuildContext context, String message) {
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(message)));
+}
+
+/// Standard page padding for scrollable content.
+const pagePadding = EdgeInsets.fromLTRB(20, 4, 20, 28);

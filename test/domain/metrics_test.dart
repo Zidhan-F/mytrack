@@ -164,9 +164,6 @@ void main() {
     expect(copy.longitude, p.longitude);
     expect(copy.altitude, 12.5);
     expect(copy.timestamp.isAtSameMomentAs(p.timestamp), isTrue);
-    expect(
-      () => TrackPoint.fromJson({...p.toJson(), 'lat': 95}),
-      throwsFormatException,
-    );
+    expect(() => TrackPoint.fromJson({...p.toJson(), 'lat': 95}), throwsFormatException);
   });
 }

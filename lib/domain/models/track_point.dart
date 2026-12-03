@@ -32,26 +32,26 @@ class TrackPoint {
   final double? speed;
 
   Map<String, Object?> toJson() => {
-        't': timestamp.toUtc().toIso8601String(),
-        'e': elapsedSeconds,
-        'lat': latitude,
-        'lng': longitude,
-        'acc': accuracy,
-        'seg': segment,
-        if (altitude != null) 'alt': altitude,
-        if (speed != null) 'spd': speed,
-      };
+    't': timestamp.toUtc().toIso8601String(),
+    'e': elapsedSeconds,
+    'lat': latitude,
+    'lng': longitude,
+    'acc': accuracy,
+    'seg': segment,
+    if (altitude != null) 'alt': altitude,
+    if (speed != null) 'spd': speed,
+  };
 
   factory TrackPoint.fromJson(Map<String, Object?> json) => TrackPoint(
-        timestamp: DateTime.parse(json['t']! as String),
-        elapsedSeconds: (json['e']! as num).toInt(),
-        latitude: _coordinate(json['lat'], 90),
-        longitude: _coordinate(json['lng'], 180),
-        accuracy: (json['acc'] as num?)?.toDouble() ?? 0,
-        segment: (json['seg'] as num?)?.toInt() ?? 0,
-        altitude: (json['alt'] as num?)?.toDouble(),
-        speed: (json['spd'] as num?)?.toDouble(),
-      );
+    timestamp: DateTime.parse(json['t']! as String),
+    elapsedSeconds: (json['e']! as num).toInt(),
+    latitude: _coordinate(json['lat'], 90),
+    longitude: _coordinate(json['lng'], 180),
+    accuracy: (json['acc'] as num?)?.toDouble() ?? 0,
+    segment: (json['seg'] as num?)?.toInt() ?? 0,
+    altitude: (json['alt'] as num?)?.toDouble(),
+    speed: (json['spd'] as num?)?.toDouble(),
+  );
 
   static double _coordinate(Object? value, double limit) {
     final v = (value! as num).toDouble();
