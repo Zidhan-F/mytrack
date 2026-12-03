@@ -1,0 +1,7 @@
+# Copy to android/key.properties (git-ignored) to sign release builds.
+# Generate a keystore:
+#   keytool -genkey -v -keystore ~/mytrack-release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias mytrack
+storeFile=/absolute/path/to/mytrack-release.jks
+storePassword=CHANGE_ME
+keyAlias=mytrack
+keyPassword=CHANGE_ME

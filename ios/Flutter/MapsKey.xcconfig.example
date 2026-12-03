@@ -1,0 +1,2 @@
+// Copy to ios/Flutter/MapsKey.xcconfig (git-ignored) and paste an iOS-restricted key.
+GOOGLE_MAPS_API_KEY=

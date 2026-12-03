@@ -1,0 +1,64 @@
+name: mytrack
+description: "MY TRACK — personal GPS fitness tracker. Own Your Journey."
+publish_to: 'none'
+
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  material_ui: ^1.1.0
+
+  # State management
+  provider: ^6.1.5+1
+
+  # Location & maps
+  geolocator: ^14.1.2
+  google_maps_flutter: ^2.20.0
+
+  # Local persistence (no account, no server)
+  sqflite: ^2.4.6
+  shared_preferences: ^2.5.6
+  path: ^1.9.1
+  path_provider: ^2.1.6
+
+  # Export / import
+  share_plus: ^13.3.1
+  file_picker: ^13.4.1
+
+  # Formatting & metadata
+  intl: ^0.20.3
+  package_info_plus: ^10.2.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  sqflite_common_ffi: ^2.4.7
+
+flutter:
+  uses-material-design: true
+
+  assets:
+    - assets/images/
+    - assets/markers/
+    - assets/fonts/OFL.txt
+
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter-400.ttf
+          weight: 400
+        - asset: assets/fonts/Inter-500.ttf
+          weight: 500
+        - asset: assets/fonts/Inter-600.ttf
+          weight: 600
+        - asset: assets/fonts/Inter-700.ttf
+          weight: 700
+        - asset: assets/fonts/Inter-800.ttf
+          weight: 800
