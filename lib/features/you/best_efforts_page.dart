@@ -65,7 +65,7 @@ class _BestEffortsPageState extends State<BestEffortsPage> {
                         ),
                         if (best != null) ...[
                           const SizedBox(width: 4),
-                          const Icon(Icons.chevron_right_rounded, color: AppColors.muted),
+                          Icon(Icons.chevron_right_rounded, color: context.palette.muted),
                         ],
                       ],
                     ),
@@ -104,6 +104,7 @@ class EffortLeaderboardPage extends StatelessWidget {
         itemCount: board.length,
         separatorBuilder: (_, _) => const SizedBox(height: 8),
         itemBuilder: (context, i) {
+          final p = context.palette;
           final e = board[i];
           final pace = formatPaceValue(e.seconds / (distance.meters / unit.meters));
           return SectionCard(
@@ -118,7 +119,7 @@ class EffortLeaderboardPage extends StatelessWidget {
                       : Text(
                           '${i + 1}',
                           textAlign: TextAlign.center,
-                          style: const TextStyle(color: AppColors.muted),
+                          style: TextStyle(color: p.muted),
                         ),
                 ),
                 const SizedBox(width: 10),
@@ -127,10 +128,7 @@ class EffortLeaderboardPage extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(e.activity.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-                      Text(
-                        formatDate(e.activity.startedAt),
-                        style: const TextStyle(color: AppColors.muted, fontSize: 12),
-                      ),
+                      Text(formatDate(e.activity.startedAt), style: TextStyle(color: p.muted, fontSize: 12)),
                     ],
                   ),
                 ),
@@ -141,7 +139,7 @@ class EffortLeaderboardPage extends StatelessWidget {
                       formatDuration(e.seconds),
                       style: const TextStyle(fontWeight: FontWeight.w800, fontFeatures: [FontFeature.tabularFigures()]),
                     ),
-                    Text('$pace ${unit.paceSymbol}', style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+                    Text('$pace ${unit.paceSymbol}', style: TextStyle(color: p.muted, fontSize: 12)),
                   ],
                 ),
               ],

@@ -1,4 +1,5 @@
 import 'package:cupertino_ui/cupertino_ui.dart' show GlobalCupertinoLocalizations;
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart' show GlobalWidgetsLocalizations;
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -10,8 +11,10 @@ import '../core/photo_store.dart';
 import '../core/theme.dart';
 import '../data/database/app_database.dart';
 import '../data/repositories/activity_repository.dart';
+import '../data/repositories/interval_repository.dart';
 import '../data/repositories/library_repository.dart';
 import '../data/repositories/settings_repository.dart';
+import '../domain/models/app_settings.dart';
 import '../features/tracking/location_service.dart';
 import '../features/tracking/tracker_controller.dart';
 import '../features/tracking/voice_coach.dart';
@@ -32,14 +35,17 @@ class AppDependencies {
     required this.routes,
     required this.segments,
     required this.plans,
+    required this.intervals,
     required this.settings,
     required this.location,
     required this.voice,
     required this.photos,
-    required this.mapsEnabled,
+    bool mapsEnabled = false,
+    MapBackend? mapBackend,
     this.trackerTicker = true,
     this.clock,
-  }) : indexer = SegmentIndexer(activities, segments);
+  }) : mapBackend = mapBackend ?? (mapsEnabled ? MapBackend.google : MapBackend.preview),
+       indexer = SegmentIndexer(activities, segments);
 
   /// Repositories over one database.
   factory AppDependencies.forDatabase(
@@ -48,7 +54,8 @@ class AppDependencies {
     required LocationService location,
     required VoiceCoach voice,
     required PhotoStore photos,
-    required bool mapsEnabled,
+    bool mapsEnabled = false,
+    MapBackend? mapBackend,
     bool trackerTicker = true,
     DateTime Function()? clock,
   }) => AppDependencies(
@@ -57,11 +64,13 @@ class AppDependencies {
     routes: RouteRepository(db),
     segments: SegmentRepository(db),
     plans: PlanRepository(db),
+    intervals: IntervalRepository(db),
     settings: settings,
     location: location,
     voice: voice,
     photos: photos,
     mapsEnabled: mapsEnabled,
+    mapBackend: mapBackend,
     trackerTicker: trackerTicker,
     clock: clock,
   );
@@ -71,12 +80,15 @@ class AppDependencies {
   final RouteRepository routes;
   final SegmentRepository segments;
   final PlanRepository plans;
+  final IntervalRepository intervals;
   final SegmentIndexer indexer;
   final SettingsRepository settings;
   final LocationService location;
   final VoiceCoach voice;
   final PhotoStore photos;
-  final bool mapsEnabled;
+  final MapBackend mapBackend;
+
+  bool get mapsEnabled => mapBackend != MapBackend.preview;
 
   /// Disabled in widget tests, which drive the tracker clock manually.
   final bool trackerTicker;
@@ -85,10 +97,10 @@ class AppDependencies {
   final DateTime Function()? clock;
 
   static Future<AppDependencies> create() async {
-    final (db, prefs, mapsEnabled) = await (
+    final (db, prefs, mapBackend) = await (
       AppDatabase.open(),
       SharedPreferences.getInstance(),
-      MapsConfig.detect(),
+      MapsConfig.detectBackend(),
     ).wait;
     return AppDependencies.forDatabase(
       db,
@@ -96,12 +108,13 @@ class AppDependencies {
       location: const GeolocatorLocationService(),
       voice: TtsVoiceCoach(),
       photos: DevicePhotoStore(),
-      mapsEnabled: mapsEnabled,
+      mapBackend: mapBackend,
     );
   }
 }
 
-final ThemeData _theme = AppTheme.dark();
+final ThemeData _lightTheme = AppTheme.light();
+final ThemeData _darkTheme = AppTheme.dark();
 
 /// Opens storage first, then shows the app (or a readable error).
 class BootstrapApp extends StatefulWidget {
@@ -121,7 +134,7 @@ class _BootstrapAppState extends State<BootstrapApp> {
       if (snapshot.hasData) return MyTrackApp(dependencies: snapshot.data!);
       return MaterialApp(
         debugShowCheckedModeBanner: false,
-        theme: _theme,
+        theme: _darkTheme,
         home: Scaffold(
           backgroundColor: AppColors.brandDark,
           body: Center(
@@ -165,7 +178,7 @@ class MyTrackApp extends StatelessWidget {
     final d = dependencies;
     return MultiProvider(
       providers: [
-        Provider<MapsAvailability>.value(value: MapsAvailability(d.mapsEnabled)),
+        Provider<MapsAvailability>.value(value: MapsAvailability(d.mapBackend)),
         Provider<LocationService>.value(value: d.location),
         Provider<BackupService>.value(
           value: BackupService(
@@ -174,6 +187,7 @@ class MyTrackApp extends StatelessWidget {
             routes: d.routes,
             segments: d.segments,
             plans: d.plans,
+            intervals: d.intervals,
             indexer: d.indexer,
             photos: d.photos,
           ),
@@ -189,6 +203,7 @@ class MyTrackApp extends StatelessWidget {
           create: (c) => SegmentsController(d.segments, d.indexer, c.read<ActivitiesController>())..load(),
         ),
         ChangeNotifierProvider(create: (c) => GoalsController(d.plans, c.read<SettingsController>())..load()),
+        ChangeNotifierProvider(create: (_) => IntervalsController(d.intervals)..load()),
         ChangeNotifierProvider(
           create: (_) => TrackerController(
             location: d.location,
@@ -200,18 +215,29 @@ class MyTrackApp extends StatelessWidget {
         ),
         ChangeNotifierProvider(create: (_) => ShellController()),
       ],
-      child: MaterialApp(
-        title: 'MY TRACK',
-        debugShowCheckedModeBanner: false,
-        theme: _theme,
-        locale: const Locale('id'),
-        supportedLocales: const [Locale('id'), Locale('en')],
-        localizationsDelegates: const [
-          GlobalMaterialLocalizations.delegate,
-          GlobalWidgetsLocalizations.delegate,
-          GlobalCupertinoLocalizations.delegate,
-        ],
-        home: const AppShell(),
+      child: Builder(
+        builder: (context) {
+          final themeMode = context.select<SettingsController, AppThemeMode>((s) => s.value.themeMode);
+          return MaterialApp(
+            title: 'MY TRACK',
+            debugShowCheckedModeBanner: false,
+            theme: _lightTheme,
+            darkTheme: _darkTheme,
+            themeMode: themeMode.flutterMode,
+            locale: const Locale('id'),
+            supportedLocales: const [Locale('id'), Locale('en')],
+            localizationsDelegates: const [
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+              value: AppTheme.systemOverlayStyle(Theme.of(context).brightness),
+              child: child ?? const SizedBox.shrink(),
+            ),
+            home: const AppShell(),
+          );
+        },
       ),
     );
   }

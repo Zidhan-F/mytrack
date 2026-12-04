@@ -34,16 +34,34 @@ enum MapStyle {
       MapStyle.values.firstWhere((s) => s.name == name, orElse: () => MapStyle.normal);
 }
 
+/// Visual theme preference. Kept independent from Flutter's ThemeMode so domain stays pure.
+enum AppThemeMode {
+  light('Terang', 'Electric Lime / Terang'),
+  dark('Gelap', 'Electric Lime / Gelap'),
+  system('Ikuti sistem', 'Otomatis ikuti perangkat');
+
+  const AppThemeMode(this.label, this.subtitle);
+
+  final String label;
+  final String subtitle;
+
+  static AppThemeMode fromName(String? name) =>
+      AppThemeMode.values.firstWhere((m) => m.name == name, orElse: () => AppThemeMode.system);
+}
+
 class AppSettings {
   const AppSettings({
     this.unit = DistanceUnit.km,
     this.mapStyle = MapStyle.normal,
+    this.themeMode = AppThemeMode.system,
     this.weightKg,
     this.weeklyGoalKm = 20,
     this.autoPause = false,
     this.displayName = '',
     this.audioCues = true,
     this.privacyMeters = 200,
+    this.countdownEnabled = true,
+    this.lastBackupAt,
   });
 
   static const minGoalKm = 1.0;
@@ -56,6 +74,7 @@ class AppSettings {
 
   final DistanceUnit unit;
   final MapStyle mapStyle;
+  final AppThemeMode themeMode;
 
   /// Optional, only used for the calorie estimate.
   final double? weightKg;
@@ -73,11 +92,18 @@ class AppSettings {
   /// Metres removed from both ends of exported routes (0 = off).
   final int privacyMeters;
 
+  /// Optional 3-2-1 countdown before recording begins.
+  final bool countdownEnabled;
+
+  /// Last time the user exported or saved a local JSON backup.
+  final DateTime? lastBackupAt;
+
   String get profileName => displayName.trim().isEmpty ? 'Atlet' : displayName.trim();
 
   AppSettings copyWith({
     DistanceUnit? unit,
     MapStyle? mapStyle,
+    AppThemeMode? themeMode,
     double? weightKg,
     bool clearWeight = false,
     double? weeklyGoalKm,
@@ -85,15 +111,21 @@ class AppSettings {
     String? displayName,
     bool? audioCues,
     int? privacyMeters,
+    bool? countdownEnabled,
+    DateTime? lastBackupAt,
+    bool clearLastBackup = false,
   }) => AppSettings(
     unit: unit ?? this.unit,
     mapStyle: mapStyle ?? this.mapStyle,
+    themeMode: themeMode ?? this.themeMode,
     weightKg: clearWeight ? null : (weightKg ?? this.weightKg),
     weeklyGoalKm: weeklyGoalKm ?? this.weeklyGoalKm,
     autoPause: autoPause ?? this.autoPause,
     displayName: displayName ?? this.displayName,
     audioCues: audioCues ?? this.audioCues,
     privacyMeters: privacyMeters ?? this.privacyMeters,
+    countdownEnabled: countdownEnabled ?? this.countdownEnabled,
+    lastBackupAt: clearLastBackup ? null : (lastBackupAt ?? this.lastBackupAt),
   );
 
   static bool isValidGoal(double km) => km.isFinite && km >= minGoalKm && km <= maxGoalKm;

@@ -17,7 +17,9 @@ abstract final class AppDatabase {
   /// v3: best efforts table, gear, routes, segments + efforts, photos, goals,
   ///     challenge joins; activity tags (workout type, RPE, gear) and cached
   ///     geometry (start/end, bounds) for matching.
-  static const version = 3;
+  /// v4: personal journal fields (mood, weather) on activities and saved
+  ///     structured interval workouts (`interval_workouts` table).
+  static const version = 4;
 
   static Future<Database> open({DatabaseFactory? factory, String? path}) async {
     final f = factory ?? databaseFactory;
@@ -30,6 +32,7 @@ abstract final class AppDatabase {
         onCreate: (db, _) async {
           await _createV2(db);
           await _migrateV2ToV3(db);
+          await _migrateV3ToV4(db);
         },
         onUpgrade: upgrade,
       ),
@@ -78,6 +81,20 @@ abstract final class AppDatabase {
   static Future<void> upgrade(Database db, int oldVersion, int newVersion) async {
     if (oldVersion < 2 && newVersion >= 2) await _migrateV1ToV2(db);
     if (oldVersion < 3 && newVersion >= 3) await _migrateV2ToV3(db);
+    if (oldVersion < 4 && newVersion >= 4) await _migrateV3ToV4(db);
+  }
+
+  static Future<void> _migrateV3ToV4(DatabaseExecutor db) async {
+    await db.execute('ALTER TABLE activities ADD COLUMN mood TEXT');
+    await db.execute('ALTER TABLE activities ADD COLUMN weather TEXT');
+    await db.execute('''
+      CREATE TABLE interval_workouts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        sport TEXT NOT NULL,
+        steps TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      )''');
   }
 
   static Future<void> _migrateV2ToV3(DatabaseExecutor db) async {

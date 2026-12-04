@@ -39,6 +39,45 @@ String exertionLabel(int rpe) => switch (rpe) {
   _ => 'Maksimal',
 };
 
+/// Personal feeling logged for the session.
+enum ActivityMood {
+  fresh('fresh', 'Segar'),
+  normal('normal', 'Normal'),
+  tired('tired', 'Lelah');
+
+  const ActivityMood(this.id, this.label);
+  final String id;
+  final String label;
+
+  static ActivityMood? fromId(String? id) {
+    if (id == null || id.isEmpty) return null;
+    for (final m in values) {
+      if (m.id == id) return m;
+    }
+    return null;
+  }
+}
+
+/// Weather condition logged for the session.
+enum ActivityWeather {
+  sunny('sunny', 'Cerah'),
+  cloudy('cloudy', 'Mendung'),
+  rainy('rainy', 'Hujan'),
+  hot('hot', 'Panas');
+
+  const ActivityWeather(this.id, this.label);
+  final String id;
+  final String label;
+
+  static ActivityWeather? fromId(String? id) {
+    if (id == null || id.isEmpty) return null;
+    for (final w in values) {
+      if (w.id == id) return w;
+    }
+    return null;
+  }
+}
+
 /// A recorded or manually entered workout.
 ///
 /// Lists load activities without [points] (summaries); the detail screen
@@ -60,6 +99,8 @@ class Activity {
     this.bestEfforts = const {},
     this.workoutType = WorkoutType.none,
     this.perceivedExertion,
+    this.mood,
+    this.weather,
     this.gearId,
     this.manual = false,
     this.status = ActivityStatus.completed,
@@ -95,6 +136,12 @@ class Activity {
 
   /// Session RPE 1–10 chosen by the athlete; `null` when not rated.
   final int? perceivedExertion;
+
+  /// Optional personal feeling logged for the session.
+  final ActivityMood? mood;
+
+  /// Optional weather condition logged for the session.
+  final ActivityWeather? weather;
   final int? gearId;
 
   /// Entered by hand: no route, no GPS-derived metrics.
@@ -130,6 +177,10 @@ class Activity {
     WorkoutType? workoutType,
     int? perceivedExertion,
     bool clearExertion = false,
+    ActivityMood? mood,
+    bool clearMood = false,
+    ActivityWeather? weather,
+    bool clearWeather = false,
     int? gearId,
     bool clearGear = false,
     bool? manual,
@@ -151,6 +202,8 @@ class Activity {
     bestEfforts: bestEfforts ?? this.bestEfforts,
     workoutType: workoutType ?? this.workoutType,
     perceivedExertion: clearExertion ? null : perceivedExertion ?? this.perceivedExertion,
+    mood: clearMood ? null : mood ?? this.mood,
+    weather: clearWeather ? null : weather ?? this.weather,
     gearId: clearGear ? null : gearId ?? this.gearId,
     manual: manual ?? this.manual,
     summary: summary ?? this.summary,

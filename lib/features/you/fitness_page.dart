@@ -24,33 +24,30 @@ class FitnessPage extends StatefulWidget {
 class _FitnessPageState extends State<FitnessPage> {
   int _days = 90;
 
-  static (String, Color) _formLabel(double form) {
-    if (form > 5) return ('Segar', AppColors.gps);
-    if (form >= -10) return ('Seimbang', AppColors.lime);
-    if (form >= -30) return ('Produktif', AppColors.warning);
-    return ('Risiko kelelahan', AppColors.error);
+  static (String, Color) _formLabel(double form, AppPalette p) {
+    if (form > 5) return ('Segar', p.gps);
+    if (form >= -10) return ('Seimbang', p.accent);
+    if (form >= -30) return ('Produktif', p.warning);
+    return ('Risiko kelelahan', p.error);
   }
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final controller = context.watch<ActivitiesController>();
     final activities = controller.activities;
     final now = DateTime.now();
     final series = fitnessSeries(activities, now, days: _days);
     final today = series.last;
-    final (label, color) = _formLabel(today.form);
+    final (label, color) = _formLabel(today.form, p);
     final dayFormat = DateFormat('d MMM', appLocale);
     final origin = series.first.day;
     double x(DateTime d) => d.difference(origin).inHours / 24;
 
     final chart = [
       ChartSeries([for (final d in series) ChartSample(x(d.day), d.fitness)], fill: true, label: 'Kebugaran'),
-      ChartSeries(
-        [for (final d in series) ChartSample(x(d.day), d.fatigue)],
-        color: AppColors.warning,
-        label: 'Kelelahan',
-      ),
-      ChartSeries([for (final d in series) ChartSample(x(d.day), d.form)], color: AppColors.gps, label: 'Bentuk'),
+      ChartSeries([for (final d in series) ChartSample(x(d.day), d.fatigue)], color: p.warning, label: 'Kelelahan'),
+      ChartSeries([for (final d in series) ChartSample(x(d.day), d.form)], color: p.gps, label: 'Bentuk'),
     ];
 
     // Weekly relative effort against the three weeks before.
@@ -132,10 +129,7 @@ class _FitnessPageState extends State<FitnessPage> {
                     Expanded(
                       child: Padding(
                         padding: const EdgeInsets.only(bottom: 8),
-                        child: Text(
-                          'rata-rata 3 minggu: ${average.round()}',
-                          style: const TextStyle(color: AppColors.muted),
-                        ),
+                        child: Text('rata-rata 3 minggu: ${average.round()}', style: TextStyle(color: p.muted)),
                       ),
                     ),
                   ],
@@ -143,7 +137,7 @@ class _FitnessPageState extends State<FitnessPage> {
                 const SizedBox(height: 10),
                 ProgressBar(
                   average <= 0 ? (thisWeek > 0 ? 1 : 0) : thisWeek / (average * 1.5),
-                  color: average > 0 && thisWeek > average * 1.3 ? AppColors.warning : AppColors.lime,
+                  color: average > 0 && thisWeek > average * 1.3 ? p.warning : p.chartAccent,
                 ),
                 const SizedBox(height: 8),
                 Text(_weekVerdict(thisWeek, average), style: const TextStyle(fontSize: 13, height: 1.4)),

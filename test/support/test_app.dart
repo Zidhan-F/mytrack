@@ -46,7 +46,7 @@ Future<TestHarness> createHarness({
   sqfliteFfiInit();
   await initializeDateFormatting(appLocale);
   Intl.defaultLocale = appLocale;
-  SharedPreferences.setMockInitialValues({'weightKg': 68.0, ...prefs});
+  SharedPreferences.setMockInitialValues({'weightKg': 68.0, 'countdownEnabled': false, ...prefs});
   PackageInfo.setMockInitialValues(
     appName: 'MY TRACK',
     packageName: 'com.zidhan.mytrack',

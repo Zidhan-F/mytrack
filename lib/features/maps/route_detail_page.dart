@@ -6,7 +6,6 @@ import '../../app/settings_controller.dart';
 import '../../app/shell_controller.dart';
 import '../../core/file_transfer.dart';
 import '../../core/format.dart';
-import '../../core/theme.dart';
 import '../../data/io/gpx_codec.dart';
 import '../../domain/models/saved_route.dart';
 import '../../widgets/common.dart';
@@ -79,7 +78,6 @@ class RouteDetailPage extends StatelessWidget {
         actions: [
           PopupMenuButton<_RouteMenu>(
             tooltip: 'Opsi',
-            color: AppColors.surfaceHigh,
             onSelected: (m) => _menu(context, m, r),
             itemBuilder: (_) => const [
               PopupMenuItem(value: _RouteMenu.rename, child: Text('Ubah nama')),

@@ -56,6 +56,7 @@ class _GearCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final g = usage.gear;
     final wear = usage.wear;
     return Padding(
@@ -74,8 +75,7 @@ class _GearCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(g.name, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-                      if (g.subtitle.isNotEmpty)
-                        Text(g.subtitle, style: const TextStyle(color: AppColors.muted, fontSize: 13)),
+                      if (g.subtitle.isNotEmpty) Text(g.subtitle, style: TextStyle(color: p.muted, fontSize: 13)),
                     ],
                   ),
                 ),
@@ -104,13 +104,13 @@ class _GearCard extends StatelessWidget {
             ),
             if (wear != null) ...[
               const SizedBox(height: 12),
-              ProgressBar(wear, color: usage.needsReplacement ? AppColors.error : AppColors.lime),
+              ProgressBar(wear, color: usage.needsReplacement ? p.error : p.chartAccent),
               const SizedBox(height: 6),
               Text(
                 usage.needsReplacement
                     ? 'Sudah melewati batas ${formatDistance(g.alertMeters!, unit, decimals: 0)} ${unit.symbol}: saatnya ganti.'
                     : 'Pengingat ganti di ${formatDistance(g.alertMeters!, unit, decimals: 0)} ${unit.symbol}',
-                style: TextStyle(color: usage.needsReplacement ? AppColors.error : AppColors.muted, fontSize: 12),
+                style: TextStyle(color: usage.needsReplacement ? p.error : p.muted, fontSize: 12),
               ),
             ],
           ],
@@ -286,7 +286,7 @@ class _GearEditorPageState extends State<GearEditorPage> {
         ),
         if (_error != null) ...[
           const SizedBox(height: 10),
-          Text(_error!, style: const TextStyle(color: AppColors.error)),
+          Text(_error!, style: TextStyle(color: context.palette.error)),
         ],
         const SizedBox(height: 18),
         PrimaryButton(label: 'Simpan', onPressed: _save),

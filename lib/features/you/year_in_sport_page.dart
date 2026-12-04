@@ -25,6 +25,7 @@ class _YearInSportPageState extends State<YearInSportPage> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final activities = context.watch<ActivitiesController>().activities;
     final unit = context.watch<SettingsController>().value.unit;
     final years = {DateTime.now().year, for (final a in activities) a.startedAt.year}.toList()..sort();
@@ -80,7 +81,7 @@ class _YearInSportPageState extends State<YearInSportPage> {
                   const SizedBox(height: 8),
                   Text(
                     'Bulan tersibuk: ${DateFormat.MMMM(appLocale).format(DateTime(2000, y.busiestMonth + 1))}',
-                    style: const TextStyle(color: AppColors.muted, fontSize: 13),
+                    style: TextStyle(color: p.muted, fontSize: 13),
                   ),
                 ],
               ),
@@ -90,7 +91,7 @@ class _YearInSportPageState extends State<YearInSportPage> {
               children: [
                 for (final e in y.bySport.entries)
                   SettingsTile(
-                    leading: Icon(sportIcon(e.key), color: AppColors.lime),
+                    leading: Icon(sportIcon(e.key), color: p.accent),
                     title: e.key.label,
                     subtitle: '${e.value.count} aktivitas · ${formatDurationShort(e.value.activeSeconds)}',
                     trailing: TrailingText(

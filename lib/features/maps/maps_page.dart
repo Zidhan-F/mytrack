@@ -47,9 +47,6 @@ class _MapsAppBar extends StatelessWidget implements PreferredSizeWidget {
       const SizedBox(width: 4),
     ],
     bottom: const TabBar(
-      indicatorColor: AppColors.lime,
-      labelColor: AppColors.text,
-      unselectedLabelColor: AppColors.muted,
       tabs: [
         Tab(text: 'Rute'),
         Tab(text: 'Segmen'),
@@ -85,6 +82,7 @@ class _RoutesTab extends StatelessWidget {
       padding: pagePadding.copyWith(top: 14),
       itemCount: routes.length,
       itemBuilder: (context, i) {
+        final p = context.palette;
         final r = routes[i];
         return Padding(
           padding: const EdgeInsets.only(bottom: 12),
@@ -99,7 +97,7 @@ class _RoutesTab extends StatelessWidget {
                   padding: const EdgeInsets.fromLTRB(6, 10, 6, 4),
                   child: Row(
                     children: [
-                      Icon(sportIcon(r.sport), color: AppColors.lime, size: 20),
+                      Icon(sportIcon(r.sport), color: p.accent, size: 20),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
@@ -112,7 +110,7 @@ class _RoutesTab extends StatelessWidget {
                       Text(
                         '${formatDistance(r.distanceMeters, unit)} ${unit.symbol}'
                         '${r.elevationGainMeters == null ? '' : ' · ↑${r.elevationGainMeters!.round()} m'}',
-                        style: const TextStyle(color: AppColors.muted, fontSize: 13),
+                        style: TextStyle(color: p.muted, fontSize: 13),
                       ),
                     ],
                   ),
@@ -152,6 +150,7 @@ class _SegmentsTab extends StatelessWidget {
       itemCount: segments.length,
       separatorBuilder: (_, _) => const SizedBox(height: 10),
       itemBuilder: (context, i) {
+        final p = context.palette;
         final s = segments[i];
         final best = controller.bestOf(s.id!);
         return SectionCard(
@@ -168,7 +167,7 @@ class _SegmentsTab extends StatelessWidget {
                     Row(
                       children: [
                         if (s.starred) ...[
-                          const Icon(Icons.star_rounded, size: 16, color: AppColors.warning),
+                          Icon(Icons.star_rounded, size: 16, color: p.warning),
                           const SizedBox(width: 4),
                         ],
                         Expanded(
@@ -188,7 +187,7 @@ class _SegmentsTab extends StatelessWidget {
                         if (s.averageGradePercent != null) '${s.averageGradePercent!.toStringAsFixed(1)}%',
                         s.sport.shortLabel,
                       ].join(' · '),
-                      style: const TextStyle(color: AppColors.muted, fontSize: 12),
+                      style: TextStyle(color: p.muted, fontSize: 12),
                     ),
                   ],
                 ),
@@ -200,10 +199,7 @@ class _SegmentsTab extends StatelessWidget {
                     best == null ? placeholder : formatDuration(best.elapsedSeconds),
                     style: const TextStyle(fontWeight: FontWeight.w800, fontFeatures: [FontFeature.tabularFigures()]),
                   ),
-                  Text(
-                    '${controller.effortCount(s.id!)}× dilewati',
-                    style: const TextStyle(color: AppColors.muted, fontSize: 12),
-                  ),
+                  Text('${controller.effortCount(s.id!)}× dilewati', style: TextStyle(color: p.muted, fontSize: 12)),
                 ],
               ),
             ],

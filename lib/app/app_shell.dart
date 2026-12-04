@@ -2,6 +2,8 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../core/theme.dart';
+
 import '../features/challenges/challenges_page.dart';
 import '../features/home/home_page.dart';
 import '../features/maps/maps_page.dart';
@@ -69,6 +71,7 @@ class _AppShellState extends State<AppShell> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final shell = context.watch<ShellController>();
     final recording = context.select<TrackerController, bool>((t) => t.isActive);
     return PopScope(
@@ -85,21 +88,26 @@ class _AppShellState extends State<AppShell> {
               _TabNavigator(key: ValueKey(tab), navigatorKey: shell.navigatorKeys[tab]!, root: _root(tab)),
           ],
         ),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: shell.tab.index,
-          onDestinationSelected: (i) => shell.select(AppTab.values[i]),
-          destinations: [
-            for (final tab in AppTab.values)
-              NavigationDestination(
-                icon: Badge(isLabelVisible: tab == AppTab.record && recording, smallSize: 8, child: Icon(tab.icon)),
-                selectedIcon: Badge(
-                  isLabelVisible: tab == AppTab.record && recording,
-                  smallSize: 8,
-                  child: Icon(tab.selectedIcon),
+        bottomNavigationBar: DecoratedBox(
+          decoration: BoxDecoration(
+            border: p.isDark ? null : Border(top: BorderSide(color: p.border)),
+          ),
+          child: NavigationBar(
+            selectedIndex: shell.tab.index,
+            onDestinationSelected: (i) => shell.select(AppTab.values[i]),
+            destinations: [
+              for (final tab in AppTab.values)
+                NavigationDestination(
+                  icon: Badge(isLabelVisible: tab == AppTab.record && recording, smallSize: 8, child: Icon(tab.icon)),
+                  selectedIcon: Badge(
+                    isLabelVisible: tab == AppTab.record && recording,
+                    smallSize: 8,
+                    child: Icon(tab.selectedIcon),
+                  ),
+                  label: tab.label,
                 ),
-                label: tab.label,
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );

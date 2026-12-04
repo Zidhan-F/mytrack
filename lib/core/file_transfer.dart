@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:path/path.dart' as p;
@@ -25,6 +26,30 @@ abstract final class FileTransfer {
       ),
     );
   }
+
+  /// Shares binary data (e.g. a rendered PNG share card) via the system share sheet.
+  static Future<void> shareBytes({
+    required String fileName,
+    required Uint8List bytes,
+    required String mimeType,
+    String? subject,
+    String? text,
+  }) async {
+    final dir = await getTemporaryDirectory();
+    final file = File(p.join(dir.path, fileName));
+    await file.writeAsBytes(bytes, flush: true);
+    await SharePlus.instance.share(
+      ShareParams(
+        files: [XFile(file.path, mimeType: mimeType, name: fileName)],
+        subject: subject,
+        text: text,
+      ),
+    );
+  }
+
+  /// Shares plain text directly (e.g. activity pace/distance summary to chat apps).
+  static Future<void> sharePlainText({required String text, String? subject}) =>
+      SharePlus.instance.share(ShareParams(text: text, subject: subject));
 
   /// Lets the user pick a JSON backup; returns its text or `null` if cancelled.
   static Future<String?> pickJson() => _pickText('Pilih file backup MY TRACK', 'json');

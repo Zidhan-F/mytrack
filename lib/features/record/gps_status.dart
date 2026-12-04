@@ -13,18 +13,19 @@ class GpsStatusPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final acc = accuracy == null ? '' : ' · ±${accuracy!.round()} m';
     final (label, color) = switch (status) {
-      GpsStatus.unknown => ('GPS belum diperiksa', AppColors.muted),
-      GpsStatus.checking => ('Memeriksa GPS…', AppColors.gps),
-      GpsStatus.ready || GpsStatus.good => ('GPS siap$acc', AppColors.lime),
-      GpsStatus.searching => ('Mencari sinyal GPS…', AppColors.gps),
-      GpsStatus.weak => ('GPS lemah$acc', AppColors.warning),
-      GpsStatus.lost => ('Sinyal GPS hilang', AppColors.error),
-      GpsStatus.serviceDisabled => ('Layanan lokasi mati', AppColors.error),
-      GpsStatus.denied => ('Izin lokasi diperlukan', AppColors.warning),
-      GpsStatus.deniedForever => ('Izin lokasi ditolak', AppColors.error),
-      GpsStatus.error => ('GPS bermasalah', AppColors.error),
+      GpsStatus.unknown => ('GPS belum diperiksa', p.muted),
+      GpsStatus.checking => ('Memeriksa GPS…', p.gps),
+      GpsStatus.ready || GpsStatus.good => ('GPS siap$acc', p.accent),
+      GpsStatus.searching => ('Mencari sinyal GPS…', p.gps),
+      GpsStatus.weak => ('GPS lemah$acc', p.warning),
+      GpsStatus.lost => ('Sinyal GPS hilang', p.error),
+      GpsStatus.serviceDisabled => ('Layanan lokasi mati', p.error),
+      GpsStatus.denied => ('Izin lokasi diperlukan', p.warning),
+      GpsStatus.deniedForever => ('Izin lokasi ditolak', p.error),
+      GpsStatus.error => ('GPS bermasalah', p.error),
     };
     return StatusPill(label: label, color: color);
   }
@@ -67,14 +68,15 @@ class GpsProblemCard extends StatelessWidget {
         },
       ),
     };
+    final p = context.palette;
     return SectionCard(
-      color: AppColors.errorTint,
+      color: p.errorTint,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              const Icon(Icons.location_off_rounded, color: AppColors.error),
+              Icon(Icons.location_off_rounded, color: p.error),
               const SizedBox(width: 10),
               Expanded(child: Text(message, style: const TextStyle(height: 1.4))),
             ],

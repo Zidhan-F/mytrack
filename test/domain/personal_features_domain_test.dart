@@ -1,0 +1,205 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mytrack/data/io/csv_codec.dart';
+import 'package:mytrack/domain/models/activity.dart';
+import 'package:mytrack/domain/models/app_settings.dart';
+import 'package:mytrack/domain/models/sport.dart';
+import 'package:mytrack/domain/models/track_point.dart';
+import 'package:mytrack/domain/models/workout_plan.dart';
+import 'package:mytrack/domain/services/analysis.dart';
+import 'package:mytrack/domain/services/audio_cues.dart';
+import 'package:mytrack/domain/services/interval_engine.dart';
+import 'package:mytrack/domain/services/pace_coloring.dart';
+import 'package:mytrack/domain/services/training.dart';
+
+TrackPoint _pt(double lat, double lng, int sec, {int seg = 0}) => TrackPoint(
+  timestamp: DateTime.utc(2026, 12, 3).add(Duration(seconds: sec)),
+  elapsedSeconds: sec,
+  latitude: lat,
+  longitude: lng,
+  accuracy: 5,
+  segment: seg,
+);
+
+void main() {
+  group('PaceTarget (Virtual Pacer)', () {
+    test('returns null before 50 m and evaluates ahead/behind accurately', () {
+      const target = PaceTarget(secondsPerUnit: 300, unitMeters: 1000, targetDistanceMeters: 5000);
+      expect(target.evaluate(30, 10), isNull);
+
+      // 1 km in 285 s vs 300 s target -> 15 s ahead
+      final ahead = target.evaluate(1000, 285)!;
+      expect(ahead.onOrAhead, isTrue);
+      expect(ahead.deltaSeconds, -15);
+      expect(ahead.projectedFinishSeconds, 1425);
+      expect(spokenPacerDelta(ahead), contains('di depan target'));
+
+      // 1 km in 312 s vs 300 s target -> 12 s behind
+      final behind = target.evaluate(1000, 312)!;
+      expect(behind.onOrAhead, isFalse);
+      expect(behind.deltaSeconds, 12);
+      expect(spokenPacerDelta(behind), contains('di belakang target'));
+    });
+
+    test('PaceTarget.fromGoal derives pace and AudioCuePlanner appends pacer delta', () {
+      final goal = PaceTarget.fromGoal(distanceMeters: 5000, targetSeconds: 1500, unitMeters: 1000);
+      expect(goal.secondsPerUnit, closeTo(300, 0.01));
+
+      final planner = AudioCuePlanner(unitMeters: 1000, unitName: 'kilometer', sport: Sport.run);
+      final status = goal.evaluate(1000, 288);
+      final cue = planner.onProgress(1000, 288, pacer: status);
+      expect(cue, isNotNull);
+      expect(cue, contains('1 kilometer'));
+      expect(cue, contains('12 detik di depan target'));
+    });
+  });
+
+  group('IntervalEngine', () {
+    test('advances duration and distance phases and emits voice cues', () {
+      const workout = IntervalWorkout(
+        name: 'Tes Campuran',
+        sport: Sport.run,
+        steps: [
+          IntervalStep(kind: IntervalKind.warmup, measure: IntervalMeasure.duration, targetValue: 60),
+          IntervalStep(kind: IntervalKind.work, measure: IntervalMeasure.distance, targetValue: 400),
+          IntervalStep(kind: IntervalKind.cooldown, measure: IntervalMeasure.duration, targetValue: 30),
+        ],
+      );
+      final engine = IntervalEngine(workout);
+
+      final s0 = engine.update(0, 0);
+      expect(s0.progress.stepIndex, 0);
+      expect(s0.progress.remainingValue, 60);
+      expect(s0.cue, contains('Pemanasan'));
+
+      final s1 = engine.update(100, 30);
+      expect(s1.progress.stepIndex, 0);
+      expect(s1.progress.remainingValue, 30);
+      expect(s1.cue, isNull);
+
+      // Crossing 60 s triggers distance phase (400 m starting from 150 m).
+      final s2 = engine.update(150, 60);
+      expect(s2.progress.stepIndex, 1);
+      expect(s2.progress.remainingValue, 400);
+      expect(s2.cue, contains('400 meter'));
+
+      // 250 m into step -> 150 m left
+      final s3 = engine.update(400, 120);
+      expect(s3.progress.stepIndex, 1);
+      expect(s3.progress.remainingValue, closeTo(150, 0.01));
+
+      // Crossing 400 m (total 550 m) triggers cooldown (30 s from t=150)
+      final s4 = engine.update(550, 150);
+      expect(s4.progress.stepIndex, 2);
+      expect(s4.cue, contains('Pendinginan'));
+
+      // Crossing 30 s finishes workout
+      final s5 = engine.update(620, 180);
+      expect(s5.progress.completed, isTrue);
+      expect(s5.cue, contains('selesai'));
+    });
+
+    test('skipStep jumps cleanly to next phase', () {
+      final workout = IntervalWorkout.builtInPresets().first;
+      final engine = IntervalEngine(workout);
+      engine.update(0, 0);
+      final cue = engine.skipStep(50, 20);
+      expect(cue, isNotNull);
+      expect(engine.stepIndex, 1);
+    });
+  });
+
+  group('computePaceColoredSlices', () {
+    test('separates fast and slow sections without bridging across segments', () {
+      // Slow segment 0 (~1 m/s), then fast segment 1 (~5 m/s)
+      final pts = <TrackPoint>[];
+      for (var i = 0; i <= 10; i++) {
+        pts.add(_pt(-6.2 + i * 0.000018, 106.8, i * 2, seg: 0)); // ~1 m/s
+      }
+      for (var i = 0; i <= 10; i++) {
+        pts.add(_pt(-6.19 + i * 0.00009, 106.8, 40 + i * 2, seg: 1)); // ~5 m/s
+      }
+      final slices = computePaceColoredSlices(pts);
+      expect(slices.length, greaterThanOrEqualTo(2));
+      // Every slice stays strictly within a single segment.
+      for (final s in slices) {
+        final seg = s.points.first.segment;
+        expect(s.points.every((p) => p.segment == seg), isTrue);
+      }
+      final slowRatio = slices.first.speedRatio;
+      final fastRatio = slices.last.speedRatio;
+      expect(fastRatio, greaterThan(slowRatio));
+    });
+  });
+
+  group('CsvCodec', () {
+    test('encodes activities with mood, weather and RFC 4180 quoting', () {
+      final a = Activity(
+        id: 1,
+        sport: Sport.run,
+        title: 'Lari "Pagi", Senayan',
+        notes: 'Angin sejuk,\nnyaman',
+        startedAt: DateTime(2026, 12, 3, 6, 0),
+        activeSeconds: 1800,
+        distanceMeters: 5000,
+        elevationGainMeters: 42.5,
+        caloriesKcal: 340,
+        perceivedExertion: 6,
+        mood: ActivityMood.fresh,
+        weather: ActivityWeather.sunny,
+      );
+      final csv = CsvCodec.encodeActivities([a], DistanceUnit.km);
+      final lines = csv.trim().split('\n');
+      expect(lines.first, contains('jarak_km'));
+      expect(lines.first, contains('perasaan,cuaca'));
+      expect(csv, contains('"Lari ""Pagi"", Senayan"'));
+      expect(csv, contains('Segar,Cerah'));
+      expect(csv, contains('5.00'));
+      expect(csv, contains('6:00'));
+    });
+  });
+
+  group('Strava-style analytics: computePaceZones & weeklyEffortSummary', () {
+    test('computePaceZones distributes moving time across 5 intensity bands summing to 100%', () {
+      final pts = <TrackPoint>[];
+      var t = 0;
+      var lat = -6.2;
+      // 15 slow samples (~1.5 m/s), 15 steady (~3.0 m/s), 15 fast (~4.5 m/s)
+      for (final stepDeg in [0.000027, 0.000054, 0.000081]) {
+        for (var i = 0; i < 15; i++) {
+          pts.add(_pt(lat, 106.8, t));
+          lat += stepDeg;
+          t += 2;
+        }
+      }
+      final zones = computePaceZones(pts);
+      expect(zones.length, 5);
+      final totalFraction = zones.fold<double>(0, (sum, z) => sum + z.fraction);
+      expect(totalFraction, closeTo(1.0, 0.001));
+      expect(zones.first.seconds, greaterThan(0));
+      expect(zones.last.seconds, greaterThan(0));
+    });
+
+    test('weeklyEffortSummary compares current week effort against 3-week typical range', () {
+      final now = DateTime(2026, 12, 3, 18, 0); // Thursday
+      Activity act(DateTime when, int minutes, int rpe) => Activity(
+        id: when.millisecondsSinceEpoch,
+        sport: Sport.run,
+        title: 'Run',
+        startedAt: when,
+        activeSeconds: minutes * 60,
+        distanceMeters: minutes * 160,
+        perceivedExertion: rpe,
+      );
+      final list = [
+        act(now.subtract(const Duration(days: 1)), 40, 6), // this week: 240
+        act(now.subtract(const Duration(days: 8)), 30, 5), // -1w: 150
+        act(now.subtract(const Duration(days: 15)), 30, 5), // -2w: 150
+        act(now.subtract(const Duration(days: 22)), 30, 5), // -3w: 150
+      ];
+      final summary = weeklyEffortSummary(list, now);
+      expect(summary.currentScore, 240);
+      expect(summary.typicalMin, lessThan(summary.typicalMax));
+      expect(summary.band, WeeklyEffortBand.above);
+    });
+  });
+}

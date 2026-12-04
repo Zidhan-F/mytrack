@@ -54,7 +54,7 @@ class _TrainingLogPageState extends State<TrainingLogPage> {
                   child: Text(
                     d,
                     textAlign: TextAlign.center,
-                    style: const TextStyle(color: AppColors.muted, fontSize: 11),
+                    style: TextStyle(color: context.palette.muted, fontSize: 11),
                   ),
                 ),
             ],
@@ -113,6 +113,7 @@ class _WeekRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final t = week.totals;
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
@@ -129,7 +130,7 @@ class _WeekRow extends StatelessWidget {
                 ),
                 Text(
                   t.count == 0 ? '—' : '${formatDistance(t.distanceMeters, unit, decimals: 1)} ${unit.symbol}',
-                  style: const TextStyle(color: AppColors.muted, fontSize: 11),
+                  style: TextStyle(color: p.muted, fontSize: 11),
                 ),
               ],
             ),
@@ -143,7 +144,7 @@ class _WeekRow extends StatelessWidget {
                       ? Container(
                           width: 5,
                           height: 5,
-                          decoration: const BoxDecoration(color: AppColors.surfaceHigh, shape: BoxShape.circle),
+                          decoration: BoxDecoration(color: p.border, shape: BoxShape.circle),
                         )
                       : () {
                           final meters = day.fold(0.0, (s, a) => s + a.distanceMeters);
@@ -157,9 +158,13 @@ class _WeekRow extends StatelessWidget {
                                 width: size,
                                 height: size,
                                 alignment: Alignment.center,
-                                decoration: const BoxDecoration(color: AppColors.lime, shape: BoxShape.circle),
+                                decoration: BoxDecoration(
+                                  color: p.brandLime,
+                                  shape: BoxShape.circle,
+                                  border: p.isDark ? null : Border.all(color: p.chartAccent),
+                                ),
                                 child: size >= 22
-                                    ? Icon(sportIcon(day.first.sport), size: size * 0.5, color: AppColors.brandDark)
+                                    ? Icon(sportIcon(day.first.sport), size: size * 0.5, color: p.onBrandLime)
                                     : null,
                               ),
                             ),

@@ -3,27 +3,50 @@ import 'package:material_ui/material_ui.dart';
 import '../core/format.dart';
 import '../core/theme.dart';
 
+/// MY TRACK wordmark header that stays legible on both dark and light AppBars
+/// using the original wordmark asset without altering logo proportions.
+class BrandWordmark extends StatelessWidget {
+  const BrandWordmark({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    if (p.isDark) {
+      return Semantics(
+        label: 'MY TRACK',
+        child: Image.asset('assets/images/wordmark.png', height: 26, fit: BoxFit.contain),
+      );
+    }
+    return Semantics(
+      label: 'MY TRACK',
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(color: AppColors.brandDark, borderRadius: BorderRadius.circular(8)),
+        child: Image.asset('assets/images/wordmark.png', height: 18, fit: BoxFit.contain),
+      ),
+    );
+  }
+}
+
 /// Rounded surface card used for every grouped block.
 class SectionCard extends StatelessWidget {
-  const SectionCard({
-    super.key,
-    required this.child,
-    this.padding = const EdgeInsets.all(16),
-    this.onTap,
-    this.color = AppColors.surface,
-  });
+  const SectionCard({super.key, required this.child, this.padding = const EdgeInsets.all(16), this.onTap, this.color});
 
   final Widget child;
   final EdgeInsetsGeometry padding;
   final VoidCallback? onTap;
-  final Color color;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final content = Padding(padding: padding, child: child);
     return Material(
-      color: color,
-      borderRadius: BorderRadius.circular(AppRadius.card),
+      color: color ?? p.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        side: !p.isDark && color == null ? BorderSide(color: p.border) : BorderSide.none,
+      ),
       clipBehavior: Clip.antiAlias,
       child: onTap == null ? content : InkWell(onTap: onTap, child: content),
     );
@@ -32,14 +55,19 @@ class SectionCard extends StatelessWidget {
 
 /// Small uppercase label, e.g. `JARAK MINGGU INI`.
 class Eyebrow extends StatelessWidget {
-  const Eyebrow(this.text, {super.key, this.color = AppColors.muted});
+  const Eyebrow(this.text, {super.key, this.color});
   final String text;
-  final Color color;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) => Text(
     text.toUpperCase(),
-    style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.6),
+    style: TextStyle(
+      color: color ?? context.palette.muted,
+      fontSize: 11,
+      fontWeight: FontWeight.w700,
+      letterSpacing: 1.6,
+    ),
   );
 }
 
@@ -63,7 +91,7 @@ class SectionTitle extends StatelessWidget {
             onTap: onAction,
             child: Text(
               action!,
-              style: const TextStyle(color: AppColors.lime, fontSize: 13, fontWeight: FontWeight.w600),
+              style: TextStyle(color: context.palette.accent, fontSize: 13, fontWeight: FontWeight.w600),
             ),
           ),
       ],
@@ -71,45 +99,48 @@ class SectionTitle extends StatelessWidget {
   );
 }
 
-/// Large lime number with a small unit, e.g. `12.48 km`.
+/// Large accent number with a small unit, e.g. `12.48 km`.
 class BigMetric extends StatelessWidget {
-  const BigMetric(this.value, {super.key, this.unit, this.size = 44, this.color = AppColors.lime});
+  const BigMetric(this.value, {super.key, this.unit, this.size = 44, this.color});
   final String value;
   final String? unit;
   final double size;
-  final Color color;
+  final Color? color;
 
   /// Scales down instead of overflowing when a long value meets a narrow column.
   @override
-  Widget build(BuildContext context) => FittedBox(
-    fit: BoxFit.scaleDown,
-    alignment: Alignment.centerLeft,
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.baseline,
-      textBaseline: TextBaseline.alphabetic,
-      children: [
-        Text(
-          value,
-          style: TextStyle(
-            color: color,
-            fontSize: size,
-            fontWeight: FontWeight.w800,
-            letterSpacing: -1,
-            height: 1.05,
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
-        ),
-        if (unit != null) ...[
-          const SizedBox(width: 6),
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.baseline,
+        textBaseline: TextBaseline.alphabetic,
+        children: [
           Text(
-            unit!,
-            style: const TextStyle(color: AppColors.muted, fontSize: 14, fontWeight: FontWeight.w500),
+            value,
+            style: TextStyle(
+              color: color ?? p.accent,
+              fontSize: size,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -1,
+              height: 1.05,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
           ),
+          if (unit != null) ...[
+            const SizedBox(width: 6),
+            Text(
+              unit!,
+              style: TextStyle(color: p.muted, fontSize: 14, fontWeight: FontWeight.w500),
+            ),
+          ],
         ],
-      ],
-    ),
-  );
+      ),
+    );
+  }
 }
 
 /// Label + value + unit, used in two-column metric grids.
@@ -121,38 +152,41 @@ class MetricTile extends StatelessWidget {
   final double valueSize;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Text(label, style: const TextStyle(color: AppColors.muted, fontSize: 12)),
-      const SizedBox(height: 4),
-      Row(
-        crossAxisAlignment: CrossAxisAlignment.baseline,
-        textBaseline: TextBaseline.alphabetic,
-        children: [
-          Flexible(
-            child: Text(
-              value,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: valueSize,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -0.5,
-                fontFeatures: const [FontFeature.tabularFigures()],
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(label, style: TextStyle(color: p.muted, fontSize: 12)),
+        const SizedBox(height: 4),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            Flexible(
+              child: Text(
+                value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: valueSize,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.5,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
               ),
             ),
-          ),
-          // "— m" reads as data; a bare dash clearly means "not available".
-          if (unit != null && value != placeholder) ...[
-            const SizedBox(width: 4),
-            Text(unit!, style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+            // "— m" reads as data; a bare dash clearly means "not available".
+            if (unit != null && value != placeholder) ...[
+              const SizedBox(width: 4),
+              Text(unit!, style: TextStyle(color: p.muted, fontSize: 12)),
+            ],
           ],
-        ],
-      ),
-    ],
-  );
+        ),
+      ],
+    );
+  }
 }
 
 /// Two-column grid of [MetricTile]s.
@@ -183,38 +217,45 @@ class MetricGrid extends StatelessWidget {
 
 /// Small rounded status label, e.g. `● MEREKAM`.
 class StatusPill extends StatelessWidget {
-  const StatusPill({super.key, required this.label, this.color = AppColors.lime, this.icon});
+  const StatusPill({super.key, required this.label, this.color, this.icon});
   final String label;
-  final Color color;
+  final Color? color;
   final IconData? icon;
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-    decoration: BoxDecoration(color: color.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(20)),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (icon != null)
-          Icon(icon, size: 12, color: color)
-        else
-          Container(
-            width: 7,
-            height: 7,
-            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final c = color ?? p.accent;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: c.withValues(alpha: p.isDark ? 0.15 : 0.12),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null)
+            Icon(icon, size: 12, color: c)
+          else
+            Container(
+              width: 7,
+              height: 7,
+              decoration: BoxDecoration(color: c, shape: BoxShape.circle),
+            ),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: c, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 0.4),
+            ),
           ),
-        const SizedBox(width: 6),
-        Flexible(
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 0.4),
-          ),
-        ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 }
 
 /// Single-select pill chips (sport, filter, period).
@@ -233,34 +274,40 @@ class PillChips<T> extends StatelessWidget {
   final ValueChanged<T>? onSelected;
 
   @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-    scrollDirection: Axis.horizontal,
-    child: Row(
-      children: [
-        for (final o in options)
-          Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: Semantics(
-              selected: o == selected,
-              button: true,
-              child: Material(
-                color: o == selected ? AppColors.lime : AppColors.surface,
-                borderRadius: BorderRadius.circular(20),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(20),
-                  onTap: onSelected == null ? null : () => onSelected!(o),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 36, minWidth: 48),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                      child: Center(
-                        widthFactor: 1,
-                        child: Text(
-                          label(o),
-                          style: TextStyle(
-                            color: o == selected ? Colors.black : AppColors.text,
-                            fontWeight: o == selected ? FontWeight.w700 : FontWeight.w500,
-                            fontSize: 13,
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (final o in options)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: Semantics(
+                selected: o == selected,
+                button: true,
+                child: Material(
+                  color: o == selected ? p.brandLime : p.surface,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(22),
+                    side: p.isDark ? BorderSide.none : BorderSide(color: o == selected ? p.chartAccent : p.inputBorder),
+                  ),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(22),
+                    onTap: onSelected == null ? null : () => onSelected!(o),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 44, minWidth: 48),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                        child: Center(
+                          widthFactor: 1,
+                          child: Text(
+                            label(o),
+                            style: TextStyle(
+                              color: o == selected ? p.onBrandLime : p.text,
+                              fontWeight: o == selected ? FontWeight.w700 : FontWeight.w500,
+                              fontSize: 13,
+                            ),
                           ),
                         ),
                       ),
@@ -269,10 +316,10 @@ class PillChips<T> extends StatelessWidget {
                 ),
               ),
             ),
-          ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 }
 
 /// Full-width lime button with optional icon.
@@ -284,18 +331,24 @@ class PrimaryButton extends StatelessWidget {
   final bool loading;
 
   @override
-  Widget build(BuildContext context) => FilledButton(
-    onPressed: loading ? null : onPressed,
-    child: loading
-        ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.black))
-        : Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (icon != null) ...[Icon(icon, size: 22), const SizedBox(width: 8)],
-              Text(label),
-            ],
-          ),
-  );
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return FilledButton(
+      onPressed: loading ? null : onPressed,
+      child: loading
+          ? SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: p.onBrandLime))
+          : FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (icon != null) ...[Icon(icon, size: 22), const SizedBox(width: 8)],
+                  Text(label),
+                ],
+              ),
+            ),
+    );
+  }
 }
 
 /// Neutral full-width button on surface colour.
@@ -308,13 +361,18 @@ class SecondaryButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = danger ? AppColors.error : AppColors.text;
+    final p = context.palette;
+    final fg = danger ? p.error : p.text;
+    final bg = danger ? p.errorTint : (p.isDark ? p.surface : p.surfaceHigh);
     return SizedBox(
       width: double.infinity,
       height: 52,
       child: Material(
-        color: danger ? AppColors.errorTint : AppColors.surface,
-        borderRadius: BorderRadius.circular(AppRadius.button + 4),
+        color: bg,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.button + 4),
+          side: p.isDark ? BorderSide.none : BorderSide(color: danger ? p.error.withValues(alpha: 0.35) : p.border),
+        ),
         child: InkWell(
           borderRadius: BorderRadius.circular(AppRadius.button + 4),
           onTap: onPressed,
@@ -359,33 +417,36 @@ class SettingsTile extends StatelessWidget {
   final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) => InkWell(
-    onTap: onTap,
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 60),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        child: Row(
-          children: [
-            if (leading != null) ...[leading!, const SizedBox(width: 14)],
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-                  if (subtitle != null) ...[
-                    const SizedBox(height: 3),
-                    Text(subtitle!, style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return InkWell(
+      onTap: onTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 60),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          child: Row(
+            children: [
+              if (leading != null) ...[leading!, const SizedBox(width: 14)],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                    if (subtitle != null) ...[
+                      const SizedBox(height: 3),
+                      Text(subtitle!, style: TextStyle(color: p.muted, fontSize: 12)),
+                    ],
                   ],
-                ],
+                ),
               ),
-            ),
-            if (trailing != null) ...[const SizedBox(width: 12), trailing!],
-          ],
+              if (trailing != null) ...[const SizedBox(width: 12), trailing!],
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// Muted text for the right side of settings rows.
@@ -394,7 +455,7 @@ class TrailingText extends StatelessWidget {
   final String text;
 
   @override
-  Widget build(BuildContext context) => Text(text, style: const TextStyle(color: AppColors.muted, fontSize: 14));
+  Widget build(BuildContext context) => Text(text, style: TextStyle(color: context.palette.muted, fontSize: 14));
 }
 
 /// Rounded icon box used by activity rows and performance links.
@@ -404,12 +465,15 @@ class IconBox extends StatelessWidget {
   final double size;
 
   @override
-  Widget build(BuildContext context) => Container(
-    width: size,
-    height: size,
-    decoration: BoxDecoration(color: AppColors.limeTint, borderRadius: BorderRadius.circular(12)),
-    child: Icon(icon, color: AppColors.lime, size: size * 0.5),
-  );
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(color: p.limeTint, borderRadius: BorderRadius.circular(12)),
+      child: Icon(icon, color: p.accent, size: size * 0.5),
+    );
+  }
 }
 
 /// Footnote under cards.
@@ -420,7 +484,7 @@ class Footnote extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(top: 12),
-    child: Text(text, style: const TextStyle(color: AppColors.muted, fontSize: 12, height: 1.45)),
+    child: Text(text, style: TextStyle(color: context.palette.muted, fontSize: 12, height: 1.45)),
   );
 }
 
@@ -434,22 +498,25 @@ Future<bool> confirmAction(
 }) async {
   final result = await showDialog<bool>(
     context: context,
-    builder: (c) => AlertDialog(
-      title: Text(title),
-      content: Text(message),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(c, false),
-          style: TextButton.styleFrom(foregroundColor: AppColors.muted),
-          child: const Text('Batal'),
-        ),
-        TextButton(
-          onPressed: () => Navigator.pop(c, true),
-          style: TextButton.styleFrom(foregroundColor: destructive ? AppColors.error : AppColors.lime),
-          child: Text(confirm),
-        ),
-      ],
-    ),
+    builder: (c) {
+      final p = c.palette;
+      return AlertDialog(
+        title: Text(title),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c, false),
+            style: TextButton.styleFrom(foregroundColor: p.muted),
+            child: const Text('Batal'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(c, true),
+            style: TextButton.styleFrom(foregroundColor: destructive ? p.error : p.accent),
+            child: Text(confirm),
+          ),
+        ],
+      );
+    },
   );
   return result ?? false;
 }
@@ -513,25 +580,28 @@ class _TextPromptState extends State<_TextPrompt> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.title),
-    content: TextField(
-      controller: _controller,
-      autofocus: true,
-      maxLength: widget.maxLength,
-      textCapitalization: TextCapitalization.sentences,
-      decoration: InputDecoration(labelText: widget.label, counterText: ''),
-      onSubmitted: (_) => _submit(),
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        style: TextButton.styleFrom(foregroundColor: AppColors.muted),
-        child: const Text('Batal'),
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return AlertDialog(
+      title: Text(widget.title),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        maxLength: widget.maxLength,
+        textCapitalization: TextCapitalization.sentences,
+        decoration: InputDecoration(labelText: widget.label, counterText: ''),
+        onSubmitted: (_) => _submit(),
       ),
-      TextButton(onPressed: _submit, child: Text(widget.confirm)),
-    ],
-  );
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          style: TextButton.styleFrom(foregroundColor: p.muted),
+          child: const Text('Batal'),
+        ),
+        TextButton(onPressed: _submit, child: Text(widget.confirm)),
+      ],
+    );
+  }
 }
 
 /// Centered placeholder for empty lists.
@@ -543,40 +613,49 @@ class EmptyState extends StatelessWidget {
   final VoidCallback? onAction;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 12),
-    child: Column(
-      children: [
-        Icon(icon, size: 48, color: AppColors.surfaceHigh),
-        const SizedBox(height: 12),
-        Text(
-          message,
-          textAlign: TextAlign.center,
-          style: const TextStyle(color: AppColors.muted, height: 1.4),
-        ),
-        if (action != null) ...[const SizedBox(height: 14), OutlinedButton(onPressed: onAction, child: Text(action!))],
-      ],
-    ),
-  );
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 12),
+      child: Column(
+        children: [
+          Icon(icon, size: 48, color: p.isDark ? p.surfaceHigh : p.muted.withValues(alpha: 0.45)),
+          const SizedBox(height: 12),
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: TextStyle(color: p.muted, height: 1.4),
+          ),
+          if (action != null) ...[
+            const SizedBox(height: 14),
+            OutlinedButton(onPressed: onAction, child: Text(action!)),
+          ],
+        ],
+      ),
+    );
+  }
 }
 
 /// Rounded progress bar.
 class ProgressBar extends StatelessWidget {
-  const ProgressBar(this.value, {super.key, this.color = AppColors.lime, this.height = 6});
+  const ProgressBar(this.value, {super.key, this.color, this.height = 6});
   final double value;
-  final Color color;
+  final Color? color;
   final double height;
 
   @override
-  Widget build(BuildContext context) => ClipRRect(
-    borderRadius: BorderRadius.circular(height),
-    child: LinearProgressIndicator(
-      value: value.clamp(0.0, 1.0),
-      minHeight: height,
-      color: color,
-      backgroundColor: AppColors.surfaceHigh,
-    ),
-  );
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(height),
+      child: LinearProgressIndicator(
+        value: value.clamp(0.0, 1.0),
+        minHeight: height,
+        color: color ?? p.chartAccent,
+        backgroundColor: p.surfaceHigh,
+      ),
+    );
+  }
 }
 
 /// Gold, silver and bronze for podium ranks (1–3).
@@ -617,16 +696,21 @@ class InitialsAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
     final initials = parts.isEmpty ? 'A' : (parts.first[0] + (parts.length > 1 ? parts.last[0] : '')).toUpperCase();
     return Container(
       width: size,
       height: size,
       alignment: Alignment.center,
-      decoration: const BoxDecoration(color: AppColors.lime, shape: BoxShape.circle),
+      decoration: BoxDecoration(
+        color: p.brandLime,
+        shape: BoxShape.circle,
+        border: p.isDark ? null : Border.all(color: p.chartAccent),
+      ),
       child: Text(
         initials,
-        style: TextStyle(color: AppColors.brandDark, fontWeight: FontWeight.w900, fontSize: size * 0.38),
+        style: TextStyle(color: p.onBrandLime, fontWeight: FontWeight.w900, fontSize: size * 0.38),
       ),
     );
   }
@@ -643,7 +727,7 @@ class StatColumn extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: crossAxisAlignment ?? CrossAxisAlignment.start,
     children: [
-      Text(label, style: const TextStyle(color: AppColors.muted, fontSize: 11)),
+      Text(label, style: TextStyle(color: context.palette.muted, fontSize: 11)),
       const SizedBox(height: 3),
       Text(
         value,

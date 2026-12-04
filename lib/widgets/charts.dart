@@ -7,9 +7,9 @@ import '../domain/services/analysis.dart';
 
 /// One line of a [LineChart].
 class ChartSeries {
-  const ChartSeries(this.samples, {this.color = AppColors.lime, this.fill = false, this.label});
+  const ChartSeries(this.samples, {this.color, this.fill = false, this.label});
   final List<ChartSample> samples;
-  final Color color;
+  final Color? color;
   final bool fill;
   final String? label;
 }
@@ -49,9 +49,10 @@ class LineChart extends StatelessWidget {
       maxY += 1;
       minY -= zeroBased ? 0 : 1;
     }
+    final p = context.palette;
     final minX = all.map((s) => s.x).reduce(math.min);
     final maxX = all.map((s) => s.x).reduce(math.max);
-    const labelStyle = TextStyle(color: AppColors.muted, fontSize: 10);
+    final labelStyle = TextStyle(color: p.muted, fontSize: 10);
     return Semantics(
       label: semanticLabel,
       child: Column(
@@ -61,7 +62,11 @@ class LineChart extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(child: CustomPaint(painter: _LinePainter(series, minX, maxX, minY, maxY, invertY))),
+                Expanded(
+                  child: CustomPaint(
+                    painter: _LinePainter(series, minX, maxX, minY, maxY, invertY, p.border, p.chartAccent),
+                  ),
+                ),
                 const SizedBox(width: 6),
                 Column(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -92,16 +97,18 @@ class LineChart extends StatelessWidget {
 }
 
 class _LinePainter extends CustomPainter {
-  _LinePainter(this.series, this.minX, this.maxX, this.minY, this.maxY, this.invert);
+  _LinePainter(this.series, this.minX, this.maxX, this.minY, this.maxY, this.invert, this.gridColor, this.defaultColor);
 
   final List<ChartSeries> series;
   final double minX, maxX, minY, maxY;
   final bool invert;
+  final Color gridColor;
+  final Color defaultColor;
 
   @override
   void paint(Canvas canvas, Size size) {
     final grid = Paint()
-      ..color = AppColors.surfaceHigh
+      ..color = gridColor
       ..strokeWidth = 1;
     for (var i = 0; i <= 3; i++) {
       final y = size.height * i / 3;
@@ -116,6 +123,7 @@ class _LinePainter extends CustomPainter {
 
     for (final s in series) {
       if (s.samples.length < 2) continue;
+      final seriesColor = s.color ?? defaultColor;
       final path = Path();
       for (var i = 0; i < s.samples.length; i++) {
         final o = at(s.samples[i]);
@@ -132,14 +140,14 @@ class _LinePainter extends CustomPainter {
             ..shader = LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: [s.color.withValues(alpha: 0.35), s.color.withValues(alpha: 0.02)],
+              colors: [seriesColor.withValues(alpha: 0.30), seriesColor.withValues(alpha: 0.02)],
             ).createShader(Offset.zero & size),
         );
       }
       canvas.drawPath(
         path,
         Paint()
-          ..color = s.color
+          ..color = seriesColor
           ..strokeWidth = 2
           ..style = PaintingStyle.stroke
           ..strokeJoin = StrokeJoin.round,
@@ -148,7 +156,8 @@ class _LinePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _LinePainter old) => old.series != series;
+  bool shouldRepaint(covariant _LinePainter old) =>
+      old.series != series || old.gridColor != gridColor || old.defaultColor != defaultColor;
 }
 
 /// Legend row for multi-series charts.
@@ -157,24 +166,27 @@ class ChartLegend extends StatelessWidget {
   final List<ChartSeries> series;
 
   @override
-  Widget build(BuildContext context) => Wrap(
-    spacing: 14,
-    runSpacing: 6,
-    children: [
-      for (final s in series)
-        if (s.label != null)
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 10,
-                height: 10,
-                decoration: BoxDecoration(color: s.color, borderRadius: BorderRadius.circular(3)),
-              ),
-              const SizedBox(width: 6),
-              Text(s.label!, style: const TextStyle(color: AppColors.muted, fontSize: 12)),
-            ],
-          ),
-    ],
-  );
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Wrap(
+      spacing: 14,
+      runSpacing: 6,
+      children: [
+        for (final s in series)
+          if (s.label != null)
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 10,
+                  height: 10,
+                  decoration: BoxDecoration(color: s.color ?? p.chartAccent, borderRadius: BorderRadius.circular(3)),
+                ),
+                const SizedBox(width: 6),
+                Text(s.label!, style: TextStyle(color: p.muted, fontSize: 12)),
+              ],
+            ),
+      ],
+    );
+  }
 }

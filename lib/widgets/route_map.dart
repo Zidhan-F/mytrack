@@ -2,20 +2,33 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:flutter_map/flutter_map.dart' show TileProvider;
+import 'package:google_maps_flutter/google_maps_flutter.dart' hide TileProvider;
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../core/maps_config.dart';
 import '../core/theme.dart';
 import '../domain/models/app_settings.dart';
 import '../domain/models/geo_point.dart';
 import '../domain/models/track_point.dart';
 import '../domain/services/geo.dart';
+import '../domain/services/pace_coloring.dart';
+import 'osm_route_map.dart';
 
-/// Provided at the app root: whether a Google Maps key is configured.
+/// Provided at the app root: which map rendering backend is active.
 class MapsAvailability {
-  const MapsAvailability(this.enabled);
-  final bool enabled;
+  const MapsAvailability(this.backend, {this.tileProvider});
+
+  const MapsAvailability.fromEnabled(bool enabled, {this.tileProvider})
+    : backend = enabled ? MapBackend.google : MapBackend.preview;
+
+  final MapBackend backend;
+  final TileProvider? tileProvider;
+
+  bool get enabled => backend != MapBackend.preview;
+  bool get isGoogle => backend == MapBackend.google;
+  bool get isOsm => backend == MapBackend.openStreetMap;
 }
 
 typedef GeoPosition = ({double latitude, double longitude});
@@ -37,6 +50,8 @@ class RouteMap extends StatelessWidget {
     this.interactive = true,
     this.guide,
     this.highlight,
+    this.colorByPace = false,
+    this.borderRadius = AppRadius.card,
   });
 
   final List<TrackPoint> points;
@@ -53,26 +68,51 @@ class RouteMap extends StatelessWidget {
   final List<GeoPoint>? guide;
   final (int, int)? highlight;
 
+  /// Colors route segments from slow (coral) to fast (lime).
+  final bool colorByPace;
+  final double borderRadius;
+
   @override
   Widget build(BuildContext context) {
-    final maps = context.watch<MapsAvailability?>()?.enabled ?? false;
+    final availability = context.watch<MapsAvailability?>() ?? const MapsAvailability(MapBackend.preview);
     return ClipRRect(
-      borderRadius: BorderRadius.circular(AppRadius.card),
+      borderRadius: BorderRadius.circular(borderRadius),
       child: SizedBox(
         height: height,
         width: double.infinity,
-        child: maps
-            ? _GoogleRouteMap(
-                points: points,
-                revision: revision,
-                style: style,
-                current: current,
-                follow: follow,
-                interactive: interactive,
-                guide: guide,
-                highlight: highlight,
-              )
-            : RoutePreview(points: points, revision: revision, current: current, guide: guide, highlight: highlight),
+        child: switch (availability.backend) {
+          MapBackend.google => _GoogleRouteMap(
+            points: points,
+            revision: revision,
+            style: style,
+            current: current,
+            follow: follow,
+            interactive: interactive,
+            guide: guide,
+            highlight: highlight,
+            colorByPace: colorByPace,
+          ),
+          MapBackend.openStreetMap => OsmRouteMap(
+            points: points,
+            revision: revision,
+            style: style,
+            current: current,
+            follow: follow,
+            interactive: interactive,
+            guide: guide,
+            highlight: highlight,
+            colorByPace: colorByPace,
+            tileProvider: availability.tileProvider,
+          ),
+          MapBackend.preview => RoutePreview(
+            points: points,
+            revision: revision,
+            current: current,
+            guide: guide,
+            highlight: highlight,
+            colorByPace: colorByPace,
+          ),
+        },
       ),
     );
   }
@@ -88,6 +128,7 @@ class _GoogleRouteMap extends StatefulWidget {
     required this.interactive,
     required this.guide,
     required this.highlight,
+    required this.colorByPace,
   });
 
   final List<TrackPoint> points;
@@ -98,6 +139,7 @@ class _GoogleRouteMap extends StatefulWidget {
   final bool interactive;
   final List<GeoPoint>? guide;
   final (int, int)? highlight;
+  final bool colorByPace;
 
   @override
   State<_GoogleRouteMap> createState() => _GoogleRouteMapState();
@@ -169,8 +211,8 @@ class _GoogleRouteMapState extends State<_GoogleRouteMap> {
     }
   }
 
-  Set<Polyline> _buildPolylines() {
-    final key = (widget.revision, widget.guide, widget.highlight);
+  Set<Polyline> _buildPolylines(AppPalette p) {
+    final key = (widget.revision, widget.guide, widget.highlight, widget.colorByPace, p.brightness);
     if (_builtKey == key) return _polylines;
     _builtKey = key;
     final lines = <Polyline>{};
@@ -179,20 +221,38 @@ class _GoogleRouteMapState extends State<_GoogleRouteMap> {
       lines.add(
         Polyline(
           polylineId: const PolylineId('guide'),
-          points: [for (final p in guide) LatLng(p.latitude, p.longitude)],
-          color: AppColors.text.withValues(alpha: 0.55),
+          points: [for (final pt in guide) LatLng(pt.latitude, pt.longitude)],
+          color: p.mapGuide,
           width: 6,
           patterns: [PatternItem.dash(18), PatternItem.gap(10)],
         ),
       );
     }
-    final segments = segmentsOf(widget.points);
-    for (var i = 0; i < segments.length; i++) {
-      final path = [for (final p in segments[i]) LatLng(p.latitude, p.longitude)];
-      if (path.length < 2) continue;
-      lines
-        ..add(Polyline(polylineId: PolylineId('o$i'), points: path, color: AppColors.brandDark, width: 9, zIndex: 1))
-        ..add(Polyline(polylineId: PolylineId('r$i'), points: path, color: AppColors.lime, width: 5, zIndex: 2));
+    if (widget.colorByPace) {
+      final slices = computePaceColoredSlices(widget.points);
+      for (var i = 0; i < slices.length; i++) {
+        final path = [for (final pt in slices[i].points) LatLng(pt.latitude, pt.longitude)];
+        lines
+          ..add(Polyline(polylineId: PolylineId('po$i'), points: path, color: AppColors.brandDark, width: 9, zIndex: 1))
+          ..add(
+            Polyline(
+              polylineId: PolylineId('pr$i'),
+              points: path,
+              color: paceColorForRatio(slices[i].speedRatio),
+              width: 5,
+              zIndex: 2,
+            ),
+          );
+      }
+    } else {
+      final segments = segmentsOf(widget.points);
+      for (var i = 0; i < segments.length; i++) {
+        final path = [for (final pt in segments[i]) LatLng(pt.latitude, pt.longitude)];
+        if (path.length < 2) continue;
+        lines
+          ..add(Polyline(polylineId: PolylineId('o$i'), points: path, color: AppColors.brandDark, width: 9, zIndex: 1))
+          ..add(Polyline(polylineId: PolylineId('r$i'), points: path, color: AppColors.lime, width: 5, zIndex: 2));
+      }
     }
     final h = widget.highlight;
     if (h != null && h.$2 > h.$1 && h.$2 < widget.points.length) {
@@ -200,7 +260,7 @@ class _GoogleRouteMapState extends State<_GoogleRouteMap> {
         Polyline(
           polylineId: const PolylineId('highlight'),
           points: [for (var i = h.$1; i <= h.$2; i++) LatLng(widget.points[i].latitude, widget.points[i].longitude)],
-          color: AppColors.warning,
+          color: p.warning,
           width: 6,
           zIndex: 3,
         ),
@@ -266,6 +326,7 @@ class _GoogleRouteMapState extends State<_GoogleRouteMap> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final center = _center;
     return GoogleMap(
       initialCameraPosition: CameraPosition(
@@ -273,8 +334,8 @@ class _GoogleRouteMapState extends State<_GoogleRouteMap> {
         zoom: center == null ? 4 : 16,
       ),
       mapType: _mapType(widget.style),
-      style: widget.style == MapStyle.normal ? darkMapStyle : null,
-      polylines: _buildPolylines(),
+      style: widget.style == MapStyle.normal && p.isDark ? darkMapStyle : null,
+      polylines: _buildPolylines(p),
       markers: _buildMarkers(),
       myLocationEnabled: false,
       myLocationButtonEnabled: false,
@@ -331,10 +392,10 @@ class _Projector {
   }
 }
 
-void _paintBackdrop(Canvas canvas, Size size) {
-  canvas.drawRect(Offset.zero & size, Paint()..color = AppColors.brandDark);
+void _paintBackdrop(Canvas canvas, Size size, AppPalette p) {
+  canvas.drawRect(Offset.zero & size, Paint()..color = p.mapBackdrop);
   final grid = Paint()
-    ..color = AppColors.surface
+    ..color = p.mapGrid
     ..strokeWidth = 1;
   for (var x = 0.0; x < size.width; x += 28) {
     canvas.drawLine(Offset(x, 0), Offset(x, size.height), grid);
@@ -351,13 +412,17 @@ Paint _stroke(Color color, double width) => Paint()
   ..strokeCap = StrokeCap.round
   ..strokeJoin = StrokeJoin.round;
 
-Widget _previewCaption(String text) => Positioned(
+Widget _previewCaption(String text, AppPalette p) => Positioned(
   left: 10,
   bottom: 10,
   child: Container(
     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-    decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(6)),
-    child: Text(text, style: const TextStyle(color: AppColors.text, fontSize: 10)),
+    decoration: BoxDecoration(
+      color: p.isDark ? Colors.black54 : const Color(0xE8FFFFFF),
+      borderRadius: BorderRadius.circular(6),
+      border: p.isDark ? null : Border.all(color: p.border),
+    ),
+    child: Text(text, style: TextStyle(color: p.text, fontSize: 10)),
   ),
 );
 
@@ -371,6 +436,7 @@ class RoutePreview extends StatelessWidget {
     this.guide,
     this.highlight,
     this.caption = true,
+    this.colorByPace = false,
   });
 
   final List<TrackPoint> points;
@@ -379,33 +445,44 @@ class RoutePreview extends StatelessWidget {
   final List<GeoPoint>? guide;
   final (int, int)? highlight;
   final bool caption;
+  final bool colorByPace;
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final empty = points.isEmpty && current == null && (guide?.isEmpty ?? true);
     return Stack(
       fit: StackFit.expand,
       children: [
-        CustomPaint(painter: _RoutePainter(points, revision, current, guide, highlight, caption)),
+        CustomPaint(painter: _RoutePainter(points, revision, current, guide, highlight, caption, colorByPace, p)),
         if (empty)
-          const Center(
+          Center(
             child: Padding(
-              padding: EdgeInsets.all(24),
+              padding: const EdgeInsets.all(24),
               child: Text(
                 'Rute akan tergambar di sini saat GPS merekam.',
                 textAlign: TextAlign.center,
-                style: TextStyle(color: AppColors.muted),
+                style: TextStyle(color: p.muted),
               ),
             ),
           ),
-        if (caption) _previewCaption('Pratinjau rute · Google Maps belum dikonfigurasi'),
+        if (caption) _previewCaption('Pratinjau rute · Google Maps belum dikonfigurasi', p),
       ],
     );
   }
 }
 
 class _RoutePainter extends CustomPainter {
-  _RoutePainter(this.points, this.revision, this.current, this.guide, this.highlight, this.caption);
+  _RoutePainter(
+    this.points,
+    this.revision,
+    this.current,
+    this.guide,
+    this.highlight,
+    this.caption,
+    this.colorByPace,
+    this.palette,
+  );
 
   final List<TrackPoint> points;
   final int revision;
@@ -413,10 +490,12 @@ class _RoutePainter extends CustomPainter {
   final List<GeoPoint>? guide;
   final (int, int)? highlight;
   final bool caption;
+  final bool colorByPace;
+  final AppPalette palette;
 
   @override
   void paint(Canvas canvas, Size size) {
-    _paintBackdrop(canvas, size);
+    _paintBackdrop(canvas, size, palette);
     final guide = this.guide ?? const <GeoPoint>[];
     final all = [
       for (final p in points) (p.latitude, p.longitude),
@@ -434,21 +513,30 @@ class _RoutePainter extends CustomPainter {
           dashed.addPath(metric.extractPath(d, math.min(d + 9, metric.length)), Offset.zero);
         }
       }
-      canvas.drawPath(dashed, _stroke(AppColors.text.withValues(alpha: 0.55), 4));
+      canvas.drawPath(dashed, _stroke(palette.mapGuide, 4));
     }
 
-    final outline = _stroke(Colors.black, 8);
-    final line = _stroke(AppColors.lime, 4.5);
-    for (final segment in segmentsOf(points)) {
-      final path = project.path([for (final p in segment) (p.latitude, p.longitude)]);
-      canvas
-        ..drawPath(path, outline)
-        ..drawPath(path, line);
+    final outline = _stroke(AppColors.brandDark, 8);
+    if (colorByPace) {
+      for (final slice in computePaceColoredSlices(points)) {
+        final path = project.path([for (final p in slice.points) (p.latitude, p.longitude)]);
+        canvas
+          ..drawPath(path, outline)
+          ..drawPath(path, _stroke(paceColorForRatio(slice.speedRatio), 4.5));
+      }
+    } else {
+      final line = _stroke(AppColors.lime, 4.5);
+      for (final segment in segmentsOf(points)) {
+        final path = project.path([for (final p in segment) (p.latitude, p.longitude)]);
+        canvas
+          ..drawPath(path, outline)
+          ..drawPath(path, line);
+      }
     }
     final h = highlight;
     if (h != null && h.$2 > h.$1 && h.$2 < points.length) {
       final path = project.path([for (var i = h.$1; i <= h.$2; i++) (points[i].latitude, points[i].longitude)]);
-      canvas.drawPath(path, _stroke(AppColors.warning, 5.5));
+      canvas.drawPath(path, _stroke(palette.warning, 5.5));
     }
 
     if (points.isNotEmpty) {
@@ -459,23 +547,28 @@ class _RoutePainter extends CustomPainter {
       if (current == null && points.length > 1) {
         final end = project(points.last.latitude, points.last.longitude);
         canvas
-          ..drawCircle(end, 7, Paint()..color = AppColors.text)
-          ..drawCircle(end, 3.5, Paint()..color = AppColors.brandDark);
+          ..drawCircle(end, 7, Paint()..color = palette.mapEndMarker)
+          ..drawCircle(end, 3.5, Paint()..color = palette.mapEndMarkerInner);
       }
     }
     final c = current;
     if (c != null) {
       final o = project(c.latitude, c.longitude);
       canvas
-        ..drawCircle(o, 16, Paint()..color = AppColors.gps.withValues(alpha: 0.25))
+        ..drawCircle(o, 16, Paint()..color = palette.gps.withValues(alpha: 0.25))
         ..drawCircle(o, 8, Paint()..color = Colors.white)
-        ..drawCircle(o, 6, Paint()..color = AppColors.gps);
+        ..drawCircle(o, 6, Paint()..color = palette.gps);
     }
   }
 
   @override
   bool shouldRepaint(covariant _RoutePainter old) =>
-      old.revision != revision || old.current != current || old.guide != guide || old.highlight != highlight;
+      old.revision != revision ||
+      old.current != current ||
+      old.guide != guide ||
+      old.highlight != highlight ||
+      old.colorByPace != colorByPace ||
+      old.palette != palette;
 }
 
 /// Several polylines on one map: saved routes, segments, or the personal
@@ -490,6 +583,7 @@ class LinesMap extends StatelessWidget {
     this.heat = false,
     this.preview = false,
     this.interactive = true,
+    this.borderRadius,
     this.emptyText = 'Belum ada rute untuk ditampilkan.',
   });
 
@@ -499,55 +593,70 @@ class LinesMap extends StatelessWidget {
   final bool heat;
   final bool preview;
   final bool interactive;
+  final double? borderRadius;
   final String emptyText;
 
   @override
   Widget build(BuildContext context) {
-    final maps = !preview && (context.watch<MapsAvailability?>()?.enabled ?? false);
+    final p = context.palette;
+    final availability = context.watch<MapsAvailability?>() ?? const MapsAvailability(MapBackend.preview);
+    final backend = preview ? MapBackend.preview : availability.backend;
     final usable = [
       for (final l in lines)
         if (l.length > 1) l,
     ];
     return ClipRRect(
-      borderRadius: BorderRadius.circular(preview ? 10 : AppRadius.card),
+      borderRadius: BorderRadius.circular(borderRadius ?? (preview ? 10 : AppRadius.card)),
       child: SizedBox(
         height: height,
         width: double.infinity,
-        child: maps
-            ? _GoogleLinesMap(lines: usable, style: style, heat: heat, interactive: interactive)
-            : Stack(
-                fit: StackFit.expand,
-                children: [
-                  CustomPaint(painter: _LinesPainter(usable, heat, caption: !preview)),
-                  if (usable.isEmpty)
-                    Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Text(
-                          emptyText,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(color: AppColors.muted),
-                        ),
-                      ),
-                    ),
-                  if (!preview) _previewCaption('Pratinjau · Google Maps belum dikonfigurasi'),
-                ],
+        child: switch (backend) {
+          MapBackend.google => _GoogleLinesMap(lines: usable, style: style, heat: heat, interactive: interactive),
+          MapBackend.openStreetMap => OsmLinesMap(
+            lines: usable,
+            style: style,
+            heat: heat,
+            interactive: interactive,
+            emptyText: emptyText,
+            tileProvider: availability.tileProvider,
+          ),
+          MapBackend.preview => Stack(
+            fit: StackFit.expand,
+            children: [
+              CustomPaint(
+                painter: _LinesPainter(usable, heat, caption: !preview, palette: p),
               ),
+              if (usable.isEmpty)
+                Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Text(
+                      emptyText,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: p.muted),
+                    ),
+                  ),
+                ),
+              if (!preview) _previewCaption('Pratinjau · Google Maps belum dikonfigurasi', p),
+            ],
+          ),
+        },
       ),
     );
   }
 }
 
 class _LinesPainter extends CustomPainter {
-  _LinesPainter(this.lines, this.heat, {required this.caption});
+  _LinesPainter(this.lines, this.heat, {required this.caption, required this.palette});
 
   final List<List<GeoPoint>> lines;
   final bool heat;
   final bool caption;
+  final AppPalette palette;
 
   @override
   void paint(Canvas canvas, Size size) {
-    _paintBackdrop(canvas, size);
+    _paintBackdrop(canvas, size, palette);
     if (lines.isEmpty) return;
     final project = _Projector(size, [
       for (final l in lines)
@@ -557,7 +666,10 @@ class _LinesPainter extends CustomPainter {
       for (final l in lines) project.path([for (final p in l) (p.latitude, p.longitude)]),
     ];
     if (heat) {
-      final glow = _stroke(AppColors.lime.withValues(alpha: 0.22), 3);
+      final glow = _stroke(
+        palette.isDark ? AppColors.lime.withValues(alpha: 0.22) : palette.accent.withValues(alpha: 0.35),
+        3,
+      );
       for (final path in paths) {
         canvas.drawPath(path, glow);
       }
@@ -565,20 +677,21 @@ class _LinesPainter extends CustomPainter {
     }
     for (final path in paths) {
       canvas
-        ..drawPath(path, _stroke(Colors.black, caption ? 7 : 5))
+        ..drawPath(path, _stroke(AppColors.brandDark, caption ? 7 : 5))
         ..drawPath(path, _stroke(AppColors.lime, caption ? 4 : 2.5));
     }
     if (lines.length == 1) {
       final start = project(lines.single.first.latitude, lines.single.first.longitude);
       final end = project(lines.single.last.latitude, lines.single.last.longitude);
       canvas
-        ..drawCircle(start, caption ? 6 : 4, Paint()..color = AppColors.lime)
-        ..drawCircle(end, caption ? 6 : 4, Paint()..color = AppColors.text);
+        ..drawCircle(start, caption ? 7.5 : 5, Paint()..color = AppColors.brandDark)
+        ..drawCircle(start, caption ? 6 : 3.5, Paint()..color = AppColors.lime)
+        ..drawCircle(end, caption ? 6 : 4, Paint()..color = palette.mapEndMarker);
     }
   }
 
   @override
-  bool shouldRepaint(covariant _LinesPainter old) => old.lines != lines || old.heat != heat;
+  bool shouldRepaint(covariant _LinesPainter old) => old.lines != lines || old.heat != heat || old.palette != palette;
 }
 
 class _GoogleLinesMap extends StatelessWidget {
@@ -591,26 +704,38 @@ class _GoogleLinesMap extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final bounds = _latLngBounds([
       for (final l in lines)
-        for (final p in l) (p.latitude, p.longitude),
+        for (final pt in l) (pt.latitude, pt.longitude),
     ]);
     final first = lines.isEmpty ? null : lines.first.first;
+    final heatColor = p.isDark ? AppColors.lime.withValues(alpha: 0.3) : p.accent.withValues(alpha: 0.35);
     return GoogleMap(
       initialCameraPosition: CameraPosition(
         target: first == null ? const LatLng(-2.5, 118) : LatLng(first.latitude, first.longitude),
         zoom: first == null ? 4 : 13,
       ),
       mapType: _mapType(style),
-      style: style == MapStyle.normal ? darkMapStyle : null,
+      style: style == MapStyle.normal && p.isDark ? darkMapStyle : null,
       polylines: {
-        for (var i = 0; i < lines.length; i++)
+        for (var i = 0; i < lines.length; i++) ...[
+          if (!heat)
+            Polyline(
+              polylineId: PolylineId('lo$i'),
+              points: [for (final pt in lines[i]) LatLng(pt.latitude, pt.longitude)],
+              color: AppColors.brandDark,
+              width: 9,
+              zIndex: 1,
+            ),
           Polyline(
             polylineId: PolylineId('l$i'),
-            points: [for (final p in lines[i]) LatLng(p.latitude, p.longitude)],
-            color: heat ? AppColors.lime.withValues(alpha: 0.3) : AppColors.lime,
+            points: [for (final pt in lines[i]) LatLng(pt.latitude, pt.longitude)],
+            color: heat ? heatColor : AppColors.lime,
             width: heat ? 3 : 5,
+            zIndex: 2,
           ),
+        ],
       },
       myLocationButtonEnabled: false,
       zoomControlsEnabled: false,

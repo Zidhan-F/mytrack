@@ -34,6 +34,8 @@ class _ManualEntryPageState extends State<ManualEntryPage> {
   final _elevation = TextEditingController();
   WorkoutType _type = WorkoutType.none;
   int? _rpe;
+  ActivityMood? _mood;
+  ActivityWeather? _weather;
   int? _gearId;
   bool _gearTouched = false;
   String? _error;
@@ -106,6 +108,8 @@ class _ManualEntryPageState extends State<ManualEntryPage> {
           ),
           workoutType: _type,
           perceivedExertion: _rpe,
+          mood: _mood,
+          weather: _weather,
           gearId: _gearTouched ? _gearId : gear.defaultFor(_sport)?.id,
           manual: true,
         ),
@@ -132,6 +136,7 @@ class _ManualEntryPageState extends State<ManualEntryPage> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final unit = context.watch<SettingsController>().value.unit;
     final gear = context.watch<GearController>();
     final gearValue = _gearTouched ? _gearId : gear.defaultFor(_sport)?.id;
@@ -163,7 +168,7 @@ class _ManualEntryPageState extends State<ManualEntryPage> {
             children: [
               SettingsTile(
                 title: DateFormat('EEEE, d MMMM y · HH:mm', appLocale).format(_start),
-                trailing: const Icon(Icons.edit_calendar_outlined, color: AppColors.muted),
+                trailing: Icon(Icons.edit_calendar_outlined, color: p.muted),
                 onTap: _pickDate,
               ),
             ],
@@ -202,6 +207,10 @@ class _ManualEntryPageState extends State<ManualEntryPage> {
           WorkoutTypeChips(value: _type, onChanged: (t) => setState(() => _type = t)),
           const FieldLabel('Tingkat usaha'),
           ExertionField(value: _rpe, onChanged: (v) => setState(() => _rpe = v)),
+          const FieldLabel('Perasaan (opsional)'),
+          MoodChips(value: _mood, onChanged: (v) => setState(() => _mood = v)),
+          const FieldLabel('Cuaca (opsional)'),
+          WeatherChips(value: _weather, onChanged: (v) => setState(() => _weather = v)),
           const FieldLabel('Perlengkapan'),
           GearDropdown(
             sport: _sport,
@@ -219,10 +228,7 @@ class _ManualEntryPageState extends State<ManualEntryPage> {
             textCapitalization: TextCapitalization.sentences,
             decoration: const InputDecoration(hintText: 'Bagaimana aktivitasmu?'),
           ),
-          if (_error != null) ...[
-            const SizedBox(height: 4),
-            Text(_error!, style: const TextStyle(color: AppColors.error)),
-          ],
+          if (_error != null) ...[const SizedBox(height: 4), Text(_error!, style: TextStyle(color: p.error))],
           const SizedBox(height: 12),
           PrimaryButton(label: 'Simpan aktivitas', loading: _saving, onPressed: _save),
           const Footnote(

@@ -1,6 +1,7 @@
 import '../core/photo_store.dart';
 import '../data/io/backup_codec.dart';
 import '../data/repositories/activity_repository.dart';
+import '../data/repositories/interval_repository.dart';
 import '../data/repositories/library_repository.dart';
 import '../domain/models/gear.dart';
 import '../domain/models/goal.dart';
@@ -26,6 +27,7 @@ class BackupService {
     required this._routes,
     required this._segments,
     required this._plans,
+    this._intervals,
     required this._indexer,
     required this._photos,
   });
@@ -35,6 +37,7 @@ class BackupService {
   final RouteRepository _routes;
   final SegmentRepository _segments;
   final PlanRepository _plans;
+  final IntervalRepository? _intervals;
   final SegmentIndexer _indexer;
   final PhotoStore _photos;
 
@@ -155,5 +158,6 @@ class BackupService {
     await _routes.clearAll();
     await _gear.clearAll();
     await _plans.clearAll();
+    await _intervals?.clearAll();
   }
 }

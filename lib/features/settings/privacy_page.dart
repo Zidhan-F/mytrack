@@ -7,7 +7,11 @@ import '../../app/backup_service.dart';
 import '../../app/library_controllers.dart';
 import '../../app/settings_controller.dart';
 import '../../core/file_transfer.dart';
+import '../../core/format.dart';
+import '../../core/local_storage.dart';
 import '../../core/theme.dart';
+import '../../core/tile_cache.dart';
+import '../../data/io/csv_codec.dart';
 import '../../data/repositories/activity_repository.dart';
 import '../../widgets/common.dart';
 import '../tracking/location_service.dart';
@@ -15,15 +19,20 @@ import '../tracking/tracker_controller.dart';
 
 /// 12 · Privasi & data.
 class PrivacyPage extends StatefulWidget {
-  const PrivacyPage({super.key});
+  const PrivacyPage({super.key, this.tileCache});
+
+  final TileCacheStore? tileCache;
 
   @override
   State<PrivacyPage> createState() => _PrivacyPageState();
 }
 
 class _PrivacyPageState extends State<PrivacyPage> with WidgetsBindingObserver {
-  late Future<LocationAccess> _access = _checkAccess();
-  late Future<StorageInfo> _storage = context.read<ActivitiesController>().storageInfo();
+  TileCacheStore get _tileCache => widget.tileCache ?? TileCacheStore.shared;
+
+  late Future<LocationAccess> _access;
+  late Future<StorageInfo> _storage;
+  late Future<TileCacheStats> _cacheStats;
   bool _working = false;
 
   Future<LocationAccess> _checkAccess() async {
@@ -38,6 +47,9 @@ class _PrivacyPageState extends State<PrivacyPage> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _access = _checkAccess();
+    _storage = context.read<ActivitiesController>().storageInfo();
+    _cacheStats = _tileCache.stats();
   }
 
   @override
@@ -58,8 +70,10 @@ class _PrivacyPageState extends State<PrivacyPage> with WidgetsBindingObserver {
 
   void _refreshStorage() {
     final next = context.read<ActivitiesController>().storageInfo();
+    final nextCache = _tileCache.stats();
     setState(() {
       _storage = next;
+      _cacheStats = nextCache;
     });
   }
 
@@ -75,6 +89,7 @@ class _PrivacyPageState extends State<PrivacyPage> with WidgetsBindingObserver {
 
   Future<void> _export() => _run(() async {
     try {
+      final settings = context.read<SettingsController>();
       final json = await context.read<BackupService>().export();
       await FileTransfer.shareText(
         fileName: 'mytrack-backup-${DateFormat('yyyyMMdd-HHmm').format(DateTime.now())}.json',
@@ -82,10 +97,61 @@ class _PrivacyPageState extends State<PrivacyPage> with WidgetsBindingObserver {
         mimeType: 'application/json',
         subject: 'Backup MY TRACK',
       );
+      await settings.recordBackup();
     } catch (e) {
       if (mounted) showMessage(context, 'Ekspor gagal: $e');
     }
   });
+
+  Future<void> _saveBackupLocally() => _run(() async {
+    try {
+      final settings = context.read<SettingsController>();
+      final json = await context.read<BackupService>().export();
+      final name = 'mytrack-backup-${DateFormat('yyyyMMdd-HHmm').format(DateTime.now())}.json';
+      final dest = await LocalDeviceStorage.saveTextToDownloads(
+        fileName: name,
+        content: json,
+        mimeType: 'application/json',
+      );
+      await settings.recordBackup();
+      if (mounted) showMessage(context, 'Backup lokal tersimpan di $dest.');
+    } catch (e) {
+      if (mounted) showMessage(context, 'Simpan backup gagal: $e');
+    }
+  });
+
+  Future<void> _exportCsv() => _run(() async {
+    try {
+      final activities = context.read<ActivitiesController>().activities;
+      if (activities.isEmpty) {
+        if (mounted) showMessage(context, 'Belum ada aktivitas untuk diekspor.');
+        return;
+      }
+      final unit = context.read<SettingsController>().value.unit;
+      final csv = CsvCodec.encodeActivities(activities, unit);
+      final name = 'mytrack-riwayat-${DateFormat('yyyyMMdd-HHmm').format(DateTime.now())}.csv';
+      final dest = await LocalDeviceStorage.saveTextToDownloads(fileName: name, content: csv, mimeType: 'text/csv');
+      if (mounted) showMessage(context, 'CSV tersimpan di $dest.');
+    } catch (e) {
+      if (mounted) showMessage(context, 'Ekspor CSV gagal: $e');
+    }
+  });
+
+  Future<void> _clearTileCache() async {
+    final ok = await confirmAction(
+      context,
+      title: 'Hapus cache peta offline?',
+      message: 'Tile peta yang tersimpan di HP akan dihapus dan akan diunduh ulang saat peta dibuka kembali.',
+      confirm: 'Hapus cache',
+    );
+    if (!ok) return;
+    await _run(() async {
+      await _tileCache.clear();
+      if (!mounted) return;
+      _refreshStorage();
+      showMessage(context, 'Cache peta offline dibersihkan.');
+    });
+  }
 
   Future<void> _import() => _run(() async {
     final backup = context.read<BackupService>();
@@ -142,25 +208,26 @@ class _PrivacyPageState extends State<PrivacyPage> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final location = context.read<LocationService>();
     return Scaffold(
       appBar: AppBar(title: const Text('Privasi & data')),
       body: ListView(
         padding: pagePadding,
         children: [
-          const SectionCard(
+          SectionCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Eyebrow('Local first', color: AppColors.lime),
-                SizedBox(height: 8),
-                Text('Aktivitas milikmu sendiri.', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-                SizedBox(height: 8),
+                Eyebrow('Local first', color: p.accent),
+                const SizedBox(height: 8),
+                const Text('Aktivitas milikmu sendiri.', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 8),
                 Text(
                   'Rute, foto, segmen, dan catatan olahraga disimpan di database SQLite pada perangkat ini. '
                   'Tidak ada akun, server, feed sosial, atau unggahan otomatis. Google Maps memuat peta sesuai '
                   'kebijakan Google. Data hanya keluar dari perangkat saat kamu mengekspornya sendiri.',
-                  style: TextStyle(color: AppColors.muted, height: 1.45, fontSize: 13),
+                  style: TextStyle(color: p.muted, height: 1.45, fontSize: 13),
                 ),
               ],
             ),
@@ -184,14 +251,14 @@ class _PrivacyPageState extends State<PrivacyPage> with WidgetsBindingObserver {
                     subtitle: 'Diperlukan untuk merekam rute',
                     trailing: Text(
                       label,
-                      style: TextStyle(color: access == LocationAccess.granted ? AppColors.lime : AppColors.warning),
+                      style: TextStyle(color: access == LocationAccess.granted ? p.accent : p.warning),
                     ),
                     onTap: location.openAppSettings,
                   ),
                   SettingsTile(
                     title: 'Layanan lokasi (GPS)',
                     subtitle: 'Buka pengaturan lokasi perangkat',
-                    trailing: const Icon(Icons.open_in_new_rounded, size: 18, color: AppColors.muted),
+                    trailing: Icon(Icons.open_in_new_rounded, size: 18, color: p.muted),
                     onTap: location.openLocationSettings,
                   ),
                   const SettingsTile(
@@ -207,26 +274,93 @@ class _PrivacyPageState extends State<PrivacyPage> with WidgetsBindingObserver {
             future: _storage,
             builder: (context, snapshot) {
               final info = snapshot.data;
+              final lastBackup = context.watch<SettingsController>().value.lastBackupAt;
+              final needsBackupReminder =
+                  (info?.activities ?? 0) > 0 &&
+                  (lastBackup == null || DateTime.now().difference(lastBackup).inDays >= 30);
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (needsBackupReminder) ...[
+                    SectionCard(
+                      color: p.limeTint,
+                      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                      child: Row(
+                        children: [
+                          Icon(Icons.backup_outlined, color: p.accent),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              lastBackup == null
+                                  ? 'Belum pernah membuat backup lokal. Simpan salinan JSON agar riwayat aman.'
+                                  : 'Backup terakhir ${formatDate(lastBackup)} (>30 hari lalu). Sebaiknya perbarui backup lokalmu.',
+                              style: const TextStyle(fontSize: 12.5, height: 1.35),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                  SettingsGroup(
+                    children: [
+                      SettingsTile(
+                        title: 'Database lokal',
+                        subtitle: 'SQLite di perangkat · tidak dicadangkan ke cloud',
+                        trailing: TrailingText(
+                          info == null ? '…' : '${info.activities} aktivitas · ${info.photos} foto',
+                        ),
+                      ),
+                      SettingsTile(
+                        title: 'Simpan backup ke HP',
+                        subtitle: lastBackup == null
+                            ? 'Folder Downloads/MY TRACK (JSON lengkap)'
+                            : 'Terakhir backup: ${formatDateTime(lastBackup)}',
+                        trailing: Icon(Icons.save_alt_rounded, size: 20, color: p.accent),
+                        onTap: _working ? null : _saveBackupLocally,
+                      ),
+                      SettingsTile(
+                        title: 'Ekspor semua data',
+                        subtitle: info == null
+                            ? 'Bagikan file JSON'
+                            : 'JSON · ${info.points} titik GPS, rute, segmen, perlengkapan, target (tanpa foto)',
+                        trailing: Icon(Icons.ios_share_rounded, size: 20, color: p.muted),
+                        onTap: _working ? null : _export,
+                      ),
+                      SettingsTile(
+                        title: 'Ekspor ringkasan CSV',
+                        subtitle: 'Simpan tabel riwayat untuk Excel / Sheets (Downloads/MY TRACK)',
+                        trailing: Icon(Icons.table_chart_outlined, size: 20, color: p.muted),
+                        onTap: _working ? null : _exportCsv,
+                      ),
+                      SettingsTile(
+                        title: 'Impor dari backup',
+                        subtitle: 'Gabungkan file JSON MY TRACK, duplikat dilewati',
+                        trailing: Icon(Icons.file_download_outlined, size: 20, color: p.muted),
+                        onTap: _working ? null : _import,
+                      ),
+                    ],
+                  ),
+                ],
+              );
+            },
+          ),
+          const SectionTitle('Peta offline'),
+          FutureBuilder<TileCacheStats>(
+            future: _cacheStats,
+            builder: (context, snapshot) {
+              final stats = snapshot.data;
               return SettingsGroup(
                 children: [
                   SettingsTile(
-                    title: 'Database lokal',
-                    subtitle: 'SQLite di perangkat · tidak dicadangkan ke cloud',
-                    trailing: TrailingText(info == null ? '…' : '${info.activities} aktivitas · ${info.photos} foto'),
-                  ),
-                  SettingsTile(
-                    title: 'Ekspor semua data',
-                    subtitle: info == null
-                        ? 'File JSON'
-                        : 'JSON · ${info.points} titik GPS, rute, segmen, perlengkapan, target (tanpa foto)',
-                    trailing: const Icon(Icons.ios_share_rounded, size: 20, color: AppColors.muted),
-                    onTap: _working ? null : _export,
-                  ),
-                  SettingsTile(
-                    title: 'Impor dari backup',
-                    subtitle: 'Gabungkan file JSON MY TRACK, duplikat dilewati',
-                    trailing: const Icon(Icons.file_download_outlined, size: 20, color: AppColors.muted),
-                    onTap: _working ? null : _import,
+                    title: 'Cache peta offline',
+                    subtitle: stats == null
+                        ? 'Menghitung ukuran cache…'
+                        : '${stats.tileCount} tile · ${stats.formattedSize} (maks 100 MB, otomatis dipakai saat offline)',
+                    trailing: TextButton(
+                      onPressed: _working || (stats?.tileCount ?? 0) == 0 ? null : _clearTileCache,
+                      child: const Text('Hapus'),
+                    ),
                   ),
                 ],
               );

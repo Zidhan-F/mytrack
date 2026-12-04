@@ -171,3 +171,75 @@ StreakInfo streaks(List<Activity> all, DateTime now) {
     activeToday: days.contains(today),
   );
 }
+
+enum WeeklyEffortBand { below, onTarget, above }
+
+/// Strava-style weekly Relative Effort total compared against the athlete's
+/// prior 3-week typical range.
+class WeeklyEffortSummary {
+  const WeeklyEffortSummary({
+    required this.currentScore,
+    required this.typicalMin,
+    required this.typicalMax,
+    required this.dailyScores,
+    required this.band,
+  });
+
+  final int currentScore;
+  final int typicalMin;
+  final int typicalMax;
+
+  /// Seven entries for Monday (0) through Sunday (6) of the current week.
+  final List<int> dailyScores;
+  final WeeklyEffortBand band;
+
+  String get statusLabel => switch (band) {
+    WeeklyEffortBand.below => 'Di bawah rentang mingguan',
+    WeeklyEffortBand.onTarget => 'Sesuai rentang mingguan',
+    WeeklyEffortBand.above => 'Di atas rentang mingguan',
+  };
+}
+
+WeeklyEffortSummary weeklyEffortSummary(List<Activity> all, DateTime now) {
+  final completed = all.where((a) => a.status == ActivityStatus.completed).toList();
+  final thisWeekStart = startOfWeek(now);
+  final nextWeekStart = DateTime(thisWeekStart.year, thisWeekStart.month, thisWeekStart.day + 7);
+  final speeds = typicalSpeeds(completed, before: nextWeekStart);
+
+  int weekScore(DateTime start) {
+    final end = DateTime(start.year, start.month, start.day + 7);
+    var total = 0;
+    for (final a in completed) {
+      if (!a.startedAt.isBefore(start) && a.startedAt.isBefore(end)) {
+        total += relativeEffort(a, typicalSpeed: speeds[a.sport]).score;
+      }
+    }
+    return total;
+  }
+
+  final daily = List<int>.filled(7, 0);
+  var current = 0;
+  for (final a in completed) {
+    if (!a.startedAt.isBefore(thisWeekStart) && a.startedAt.isBefore(nextWeekStart)) {
+      final score = relativeEffort(a, typicalSpeed: speeds[a.sport]).score;
+      current += score;
+      final idx = a.startedAt.weekday - 1;
+      if (idx >= 0 && idx < 7) daily[idx] += score;
+    }
+  }
+
+  final prior = [
+    for (var w = 1; w <= 3; w++)
+      weekScore(DateTime(thisWeekStart.year, thisWeekStart.month, thisWeekStart.day - 7 * w)),
+  ];
+  final avg = prior.reduce((a, b) => a + b) / prior.length;
+  final low = avg <= 0 ? 30 : (avg * 0.75).round();
+  final high = avg <= 0 ? 90 : math.max(low + 20, (avg * 1.25).round());
+  final band = current < low
+      ? WeeklyEffortBand.below
+      : current > high
+      ? WeeklyEffortBand.above
+      : WeeklyEffortBand.onTarget;
+
+  return WeeklyEffortSummary(currentScore: current, typicalMin: low, typicalMax: high, dailyScores: daily, band: band);
+}

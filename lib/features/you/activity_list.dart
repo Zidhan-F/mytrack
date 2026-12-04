@@ -26,6 +26,7 @@ class _ActivityListState extends State<ActivityList> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final controller = context.watch<ActivitiesController>();
     final unit = context.watch<SettingsController>().value.unit;
     final q = _query.trim().toLowerCase();
@@ -44,7 +45,7 @@ class _ActivityListState extends State<ActivityList> {
     }
 
     return RefreshIndicator(
-      color: AppColors.lime,
+      color: p.accent,
       onRefresh: controller.load,
       child: ListView(
         padding: pagePadding.copyWith(top: 14),
@@ -81,7 +82,7 @@ class _ActivityListState extends State<ActivityList> {
                 ),
                 Padding(
                   padding: const EdgeInsets.only(bottom: 6),
-                  child: Text('${thisMonth.length} aktivitas', style: const TextStyle(color: AppColors.muted)),
+                  child: Text('${thisMonth.length} aktivitas', style: TextStyle(color: p.muted)),
                 ),
               ],
             ),
@@ -91,7 +92,11 @@ class _ActivityListState extends State<ActivityList> {
               padding: const EdgeInsets.only(top: 40),
               child: Column(
                 children: [
-                  const Icon(Icons.route_rounded, size: 48, color: AppColors.surfaceHigh),
+                  Icon(
+                    Icons.route_rounded,
+                    size: 48,
+                    color: p.isDark ? p.surfaceHigh : p.muted.withValues(alpha: 0.45),
+                  ),
                   const SizedBox(height: 12),
                   Text(
                     q.isNotEmpty
@@ -99,7 +104,7 @@ class _ActivityListState extends State<ActivityList> {
                         : _filter == null
                         ? 'Belum ada aktivitas tersimpan.'
                         : 'Belum ada aktivitas ${_filter!.label.toLowerCase()}.',
-                    style: const TextStyle(color: AppColors.muted),
+                    style: TextStyle(color: p.muted),
                   ),
                 ],
               ),
@@ -149,7 +154,7 @@ class _MonthHeader extends StatelessWidget {
         Expanded(
           child: Text(formatMonthYear(month), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
         ),
-        Text('$count · ${format(meters)} $unitSymbol', style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+        Text('$count · ${format(meters)} $unitSymbol', style: TextStyle(color: context.palette.muted, fontSize: 12)),
       ],
     ),
   );

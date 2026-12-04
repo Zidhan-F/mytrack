@@ -9,8 +9,10 @@ import '../../domain/models/activity.dart';
 import '../../domain/models/saved_route.dart';
 import '../../domain/models/sport.dart';
 import '../../domain/models/track_point.dart';
+import '../../domain/models/workout_plan.dart';
 import '../../domain/services/audio_cues.dart';
 import '../../domain/services/geo.dart';
+import '../../domain/services/interval_engine.dart';
 import '../../domain/services/metrics.dart';
 import 'location_service.dart';
 import 'voice_coach.dart';
@@ -105,6 +107,11 @@ class TrackerController extends ChangeNotifier {
   String? _notice;
   int _revision = 0;
   SavedRoute? _route;
+  PaceTarget? _paceTarget;
+  IntervalWorkout? _intervalWorkout;
+  IntervalEngine? _intervalEngine;
+  IntervalProgress? _intervalProgress;
+  final List<ManualLap> _laps = [];
   bool _voiceEnabled = false;
   double _cueUnitMeters = 1000;
   String _cueUnitName = 'kilometer';
@@ -144,6 +151,20 @@ class TrackerController extends ChangeNotifier {
 
   /// Route shown as a guide line while recording, chosen before starting.
   SavedRoute? get route => _route;
+
+  /// Optional Virtual Pacer target chosen before starting.
+  PaceTarget? get paceTarget => _paceTarget;
+  PacerStatus? get pacerStatus => _paceTarget?.evaluate(_distance, activeSeconds);
+
+  /// Optional structured interval workout chosen before starting.
+  IntervalWorkout? get intervalWorkout => _intervalWorkout;
+  IntervalProgress? get intervalProgress => _intervalProgress;
+
+  /// Manual laps recorded during the active session.
+  UnmodifiableListView<ManualLap> get laps => UnmodifiableListView(_laps);
+
+  /// Whether real-time timers are enabled (false in unit/widget tests).
+  bool get tickerEnabled => _enableTicker;
 
   /// One-off message for the user (e.g. a recovered session).
   String? get notice => _notice;
@@ -200,6 +221,55 @@ class TrackerController extends ChangeNotifier {
     if (route != null) _sport = route.sport;
     _emit();
   }
+
+  /// Sets or clears the Virtual Pacer target before recording starts.
+  void setPaceTarget(PaceTarget? target) {
+    if (_phase != TrackerPhase.idle) return;
+    _paceTarget = target;
+    _emit();
+  }
+
+  /// Selects or clears a structured interval workout before recording starts.
+  void selectInterval(IntervalWorkout? workout) {
+    if (_phase != TrackerPhase.idle) return;
+    _intervalWorkout = workout;
+    if (workout != null) _sport = workout.sport;
+    _emit();
+  }
+
+  /// Advances manually to the next interval phase during an active workout.
+  void skipIntervalStep() {
+    final engine = _intervalEngine;
+    if (!isActive || engine == null) return;
+    final cue = engine.skipStep(_distance, activeSeconds);
+    final updated = engine.update(_distance, activeSeconds);
+    _intervalProgress = updated.progress;
+    if (cue != null) _speak(cue);
+    _emit();
+  }
+
+  /// Records a manual lap split at the current active time and distance.
+  ManualLap? recordLap() {
+    if (!isActive) return null;
+    final sec = activeSeconds;
+    final dist = _distance;
+    final prevSec = _laps.isEmpty ? 0 : _laps.last.elapsedSeconds;
+    final prevDist = _laps.isEmpty ? 0.0 : _laps.last.distanceMeters;
+    final lap = ManualLap(
+      index: _laps.length + 1,
+      elapsedSeconds: sec,
+      distanceMeters: dist,
+      lapSeconds: math.max(0, sec - prevSec),
+      lapDistanceMeters: math.max(0.0, dist - prevDist),
+    );
+    _laps.add(lap);
+    _speak('Lap ${lap.index}. Waktu ${spokenDuration(lap.lapSeconds)}.');
+    _emit();
+    return lap;
+  }
+
+  /// Speaks a short phrase through the configured voice coach (e.g. countdown).
+  void speakCue(String text) => _speak(text);
 
   AudioCuePlanner _newPlanner() => AudioCuePlanner(
     unitMeters: _cueUnitMeters,
@@ -293,7 +363,14 @@ class TrackerController extends ChangeNotifier {
       _sessionId = await _repository.createSession(_sport, now);
       _phase = TrackerPhase.recording;
       _cues = _newPlanner();
-      _speak('Mulai merekam.');
+      if (_intervalWorkout != null && _intervalWorkout!.steps.isNotEmpty) {
+        _intervalEngine = IntervalEngine(_intervalWorkout!);
+        final initial = _intervalEngine!.update(0, 0);
+        _intervalProgress = initial.progress;
+        _speak(initial.cue ?? 'Mulai merekam.');
+      } else {
+        _speak('Mulai merekam.');
+      }
       _runningSince = now;
       _lastMoveAt = now;
       _lastFlushAt = now;
@@ -377,6 +454,8 @@ class TrackerController extends ChangeNotifier {
     double? weightKg,
     WorkoutType workoutType = WorkoutType.none,
     int? perceivedExertion,
+    ActivityMood? mood,
+    ActivityWeather? weather,
     int? gearId,
   }) async {
     if (_phase != TrackerPhase.review || _sessionId == null || _busy) return null;
@@ -405,10 +484,14 @@ class TrackerController extends ChangeNotifier {
         points: List.of(_points),
         workoutType: workoutType,
         perceivedExertion: perceivedExertion,
+        mood: mood,
+        weather: weather,
         gearId: gearId,
       );
       _resetSession();
       _route = null;
+      _paceTarget = null;
+      _intervalWorkout = null;
       _phase = TrackerPhase.idle;
       return id;
     } finally {
@@ -529,9 +612,18 @@ class TrackerController extends ChangeNotifier {
     _lastMoveAt = now;
     _revision++;
     if (_unsaved.length >= config.flushEveryPoints) _flush();
-    final cue = _cues?.onProgress(_distance, activeSeconds);
+    final cue = _cues?.onProgress(_distance, activeSeconds, pacer: pacerStatus);
     if (cue != null) _speak(cue);
+    _updateInterval();
     _emit();
+  }
+
+  void _updateInterval() {
+    final engine = _intervalEngine;
+    if (engine == null) return;
+    final res = engine.update(_distance, activeSeconds);
+    _intervalProgress = res.progress;
+    if (res.cue != null) _speak(res.cue!);
   }
 
   /// Periodic housekeeping: display refresh, GPS loss, auto-pause, checkpoint.
@@ -549,6 +641,7 @@ class TrackerController extends ChangeNotifier {
         _autoPause();
       }
     }
+    if (!_autoPaused) _updateInterval();
     if (now.difference(_lastFlushAt) >= config.flushEvery) _flush();
     _emit();
   }
@@ -653,6 +746,9 @@ class TrackerController extends ChangeNotifier {
     _autoPaused = false;
     _spikeStreak = 0;
     _cues = null;
+    _intervalEngine = null;
+    _intervalProgress = null;
+    _laps.clear();
     _revision++;
   }
 

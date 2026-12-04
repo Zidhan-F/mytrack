@@ -79,3 +79,79 @@ double? currentSpeed(List<TrackPoint> points, {int windowSeconds = 30}) {
   if (dt < 5 || distance < 5) return null;
   return distance / dt;
 }
+
+/// One bucket in a Strava-style pace / speed zone breakdown.
+class PaceZoneBucket {
+  const PaceZoneBucket({
+    required this.zone,
+    required this.label,
+    required this.seconds,
+    required this.fraction,
+    required this.minSpeedMps,
+    required this.maxSpeedMps,
+  });
+
+  /// 1 (slowest / recovery) through 5 (fastest / surge).
+  final int zone;
+  final String label;
+  final int seconds;
+  final double fraction;
+  final double? minSpeedMps;
+  final double? maxSpeedMps;
+}
+
+/// Splits moving GPS time into five relative intensity bands centered around the
+/// activity's own median moving speed. Returns empty if fewer than 10 moving
+/// samples exist.
+List<PaceZoneBucket> computePaceZones(List<TrackPoint> points) {
+  if (points.length < 10) return const [];
+  final raw = <({double speed, int dt})>[];
+  for (var i = 1; i < points.length; i++) {
+    final a = points[i - 1], b = points[i];
+    if (a.segment != b.segment) continue;
+    final dt = b.elapsedSeconds - a.elapsedSeconds;
+    if (dt <= 0 || dt > 30) continue;
+    final d = pointDistance(a, b);
+    final v = d / dt;
+    if (v < 0.3 || v > 25) continue;
+    raw.add((speed: v, dt: dt));
+  }
+  if (raw.length < 6) return const [];
+
+  final sorted = [for (final s in raw) s.speed]..sort();
+  final median = sorted[sorted.length ~/ 2];
+  if (median <= 0) return const [];
+
+  // Relative thresholds around the session's median pace/speed:
+  // Z1 < 0.85x, Z2 0.85..0.96x, Z3 0.96..1.05x, Z4 1.05..1.16x, Z5 >= 1.16x.
+  final cuts = [median * 0.85, median * 0.96, median * 1.05, median * 1.16];
+  const labels = ['Pemulihan', 'Santai', 'Stabil', 'Tempo', 'Cepat'];
+  final secs = List<int>.filled(5, 0);
+  var total = 0;
+  for (final s in raw) {
+    final idx = s.speed < cuts[0]
+        ? 0
+        : s.speed < cuts[1]
+        ? 1
+        : s.speed < cuts[2]
+        ? 2
+        : s.speed < cuts[3]
+        ? 3
+        : 4;
+    secs[idx] += s.dt;
+    total += s.dt;
+  }
+  if (total <= 0) return const [];
+
+  return [
+    for (var i = 0; i < 5; i++)
+      PaceZoneBucket(
+        zone: i + 1,
+        label: labels[i],
+        seconds: secs[i],
+        fraction: secs[i] / total,
+        minSpeedMps: i == 0 ? null : cuts[i - 1],
+        maxSpeedMps: i == 4 ? null : cuts[i],
+      ),
+  ];
+}

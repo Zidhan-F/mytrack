@@ -117,7 +117,7 @@ class _GpxImportSheetState extends State<_GpxImportSheet> {
                 '${t.points.length} titik',
                 if (t.hasTime) formatDate(t.points.first.timestamp) else 'tanpa waktu',
               ].join(' · '),
-              style: const TextStyle(color: AppColors.muted, fontSize: 13),
+              style: TextStyle(color: context.palette.muted, fontSize: 13),
             ),
             const SizedBox(height: 12),
             RoutePreview(points: t.points, revision: 0, caption: false).sized(height: 140),

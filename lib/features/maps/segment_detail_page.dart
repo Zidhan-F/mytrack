@@ -49,6 +49,7 @@ class _SegmentDetailPageState extends State<SegmentDetailPage> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final controller = context.watch<SegmentsController>();
     final s = controller.segments.where((s) => s.id == widget.segmentId).firstOrNull;
     final settings = context.watch<SettingsController>().value;
@@ -65,12 +66,11 @@ class _SegmentDetailPageState extends State<SegmentDetailPage> {
         actions: [
           IconButton(
             tooltip: s.starred ? 'Hapus bintang' : 'Beri bintang',
-            icon: Icon(s.starred ? Icons.star_rounded : Icons.star_outline_rounded, color: AppColors.warning),
+            icon: Icon(s.starred ? Icons.star_rounded : Icons.star_outline_rounded, color: p.warning),
             onPressed: () => controller.toggleStar(s),
           ),
           PopupMenuButton<_SegmentMenu>(
             tooltip: 'Opsi',
-            color: AppColors.surfaceHigh,
             onSelected: (m) => _menu(m, s),
             itemBuilder: (_) => const [
               PopupMenuItem(value: _SegmentMenu.rename, child: Text('Ubah nama')),
@@ -80,7 +80,7 @@ class _SegmentDetailPageState extends State<SegmentDetailPage> {
         ],
       ),
       body: RefreshIndicator(
-        color: AppColors.lime,
+        color: p.accent,
         onRefresh: () async {
           final next = _load();
           setState(() {
@@ -118,10 +118,7 @@ class _SegmentDetailPageState extends State<SegmentDetailPage> {
                 final efforts = snapshot.data;
                 if (efforts == null) return const Center(child: CircularProgressIndicator());
                 if (efforts.isEmpty) {
-                  return const Text(
-                    'Belum ada aktivitas yang melewati segmen ini.',
-                    style: TextStyle(color: AppColors.muted),
-                  );
+                  return Text('Belum ada aktivitas yang melewati segmen ini.', style: TextStyle(color: p.muted));
                 }
                 return Column(
                   children: [
@@ -140,7 +137,7 @@ class _SegmentDetailPageState extends State<SegmentDetailPage> {
                                     : Text(
                                         '${i + 1}',
                                         textAlign: TextAlign.center,
-                                        style: const TextStyle(color: AppColors.muted),
+                                        style: TextStyle(color: p.muted),
                                       ),
                               ),
                               const SizedBox(width: 10),
@@ -151,7 +148,7 @@ class _SegmentDetailPageState extends State<SegmentDetailPage> {
                                     Text(efforts[i].activityTitle, maxLines: 1, overflow: TextOverflow.ellipsis),
                                     Text(
                                       formatDate(efforts[i].startedAt),
-                                      style: const TextStyle(color: AppColors.muted, fontSize: 12),
+                                      style: TextStyle(color: p.muted, fontSize: 12),
                                     ),
                                   ],
                                 ),
@@ -170,7 +167,7 @@ class _SegmentDetailPageState extends State<SegmentDetailPage> {
                                     s.sport.prefersSpeed
                                         ? '${formatSpeed(s.distanceMeters, efforts[i].elapsedSeconds, unit)} ${unit.speedSymbol}'
                                         : '${formatPace(s.distanceMeters, efforts[i].elapsedSeconds, unit)} ${unit.paceSymbol}',
-                                    style: const TextStyle(color: AppColors.muted, fontSize: 12),
+                                    style: TextStyle(color: p.muted, fontSize: 12),
                                   ),
                                 ],
                               ),

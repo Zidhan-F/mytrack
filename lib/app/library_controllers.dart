@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart' show BuildContext;
 import 'package:provider/provider.dart';
 
 import '../data/io/gpx_codec.dart';
+import '../data/repositories/interval_repository.dart';
 import '../data/repositories/library_repository.dart';
 import '../domain/models/activity.dart';
 import '../domain/models/gear.dart';
@@ -11,6 +12,7 @@ import '../domain/models/saved_route.dart';
 import '../domain/models/segment.dart';
 import '../domain/models/sport.dart';
 import '../domain/models/track_point.dart';
+import '../domain/models/workout_plan.dart';
 import '../domain/services/route_tools.dart';
 import 'activities_controller.dart';
 import 'segment_indexer.dart';
@@ -279,10 +281,42 @@ class GoalsController extends ChangeNotifier {
   }
 }
 
+/// Saved structured interval workouts (built-in templates + custom SQLite).
+class IntervalsController extends ChangeNotifier {
+  IntervalsController(this._repository);
+
+  final IntervalRepository _repository;
+  List<IntervalWorkout> _custom = const [];
+
+  List<IntervalWorkout> get custom => _custom;
+  List<IntervalWorkout> get all => [..._custom, ...IntervalWorkout.builtInPresets()];
+
+  Future<void> load() async {
+    try {
+      _custom = await _repository.all();
+      notifyListeners();
+    } catch (e) {
+      debugPrint('MY TRACK intervals load failed: $e');
+    }
+  }
+
+  Future<IntervalWorkout> add(IntervalWorkout w) async {
+    final id = await _repository.insert(w);
+    await load();
+    return _custom.firstWhere((e) => e.id == id, orElse: () => w);
+  }
+
+  Future<void> delete(int id) async {
+    await _repository.delete(id);
+    await load();
+  }
+}
+
 /// Reloads every store after a backup import or a full wipe.
 Future<void> reloadLibrary(BuildContext context) async {
   final activities = context.read<ActivitiesController>();
   final routes = context.read<RoutesController>();
   final goals = context.read<GoalsController>();
-  await Future.wait([activities.load(), routes.load(), goals.load()]);
+  final intervals = context.read<IntervalsController>();
+  await Future.wait([activities.load(), routes.load(), goals.load(), intervals.load()]);
 }

@@ -96,6 +96,7 @@ class _GoalCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final g = progress.goal;
     final remaining = (g.target - progress.value).clamp(0.0, double.infinity);
     final status = progress.reached
@@ -114,7 +115,7 @@ class _GoalCard extends StatelessWidget {
               IconButton(
                 tooltip: 'Hapus target',
                 visualDensity: VisualDensity.compact,
-                icon: const Icon(Icons.delete_outline_rounded, size: 20, color: AppColors.muted),
+                icon: Icon(Icons.delete_outline_rounded, size: 20, color: p.muted),
                 onPressed: onDelete,
               ),
             ],
@@ -130,22 +131,19 @@ class _GoalCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   formatGoalValue(g.metric, progress.value, unit),
-                  style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w900, color: AppColors.lime),
+                  style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900, color: p.accent),
                 ),
               ),
               Padding(
                 padding: const EdgeInsets.only(bottom: 4),
-                child: Text(
-                  'dari ${formatGoalValue(g.metric, g.target, unit)}',
-                  style: const TextStyle(color: AppColors.muted),
-                ),
+                child: Text('dari ${formatGoalValue(g.metric, g.target, unit)}', style: TextStyle(color: p.muted)),
               ),
             ],
           ),
           const SizedBox(height: 10),
-          ProgressBar(progress.fraction, color: progress.onTrack ? AppColors.lime : AppColors.warning, height: 8),
+          ProgressBar(progress.fraction, color: progress.onTrack ? p.chartAccent : p.warning, height: 8),
           const SizedBox(height: 8),
-          Text(status, style: TextStyle(color: progress.onTrack ? AppColors.text : AppColors.warning, fontSize: 13)),
+          Text(status, style: TextStyle(color: progress.onTrack ? p.text : p.warning, fontSize: 13)),
           Footnote(
             'Periode lalu: ${formatGoalValue(g.metric, previous.value, unit)}'
             '${previous.reached ? ' · tercapai' : ''}',

@@ -24,6 +24,36 @@ class WorkoutTypeChips extends StatelessWidget {
   );
 }
 
+/// Optional personal feeling selector (Segar, Normal, Lelah).
+class MoodChips extends StatelessWidget {
+  const MoodChips({super.key, required this.value, required this.onChanged});
+  final ActivityMood? value;
+  final ValueChanged<ActivityMood?> onChanged;
+
+  @override
+  Widget build(BuildContext context) => PillChips<ActivityMood?>(
+    options: const [null, ...ActivityMood.values],
+    selected: value,
+    label: (m) => m == null ? 'Lewati' : m.label,
+    onSelected: onChanged,
+  );
+}
+
+/// Optional weather condition selector (Cerah, Mendung, Hujan, Panas).
+class WeatherChips extends StatelessWidget {
+  const WeatherChips({super.key, required this.value, required this.onChanged});
+  final ActivityWeather? value;
+  final ValueChanged<ActivityWeather?> onChanged;
+
+  @override
+  Widget build(BuildContext context) => PillChips<ActivityWeather?>(
+    options: const [null, ...ActivityWeather.values],
+    selected: value,
+    label: (w) => w == null ? 'Lewati' : w.label,
+    onSelected: onChanged,
+  );
+}
+
 /// Perceived exertion (RPE 1–10). Optional: `null` until the athlete rates
 /// it, in which case training load is estimated.
 class ExertionField extends StatelessWidget {
@@ -33,6 +63,7 @@ class ExertionField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final v = value;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -42,13 +73,13 @@ class ExertionField extends StatelessWidget {
             Expanded(
               child: Text(
                 v == null ? 'Belum dinilai' : '$v/10 · ${exertionLabel(v)}',
-                style: TextStyle(color: v == null ? AppColors.muted : AppColors.text, fontWeight: FontWeight.w700),
+                style: TextStyle(color: v == null ? p.muted : p.text, fontWeight: FontWeight.w700),
               ),
             ),
             if (v != null)
               TextButton(
                 onPressed: () => onChanged(null),
-                style: TextButton.styleFrom(foregroundColor: AppColors.muted),
+                style: TextButton.styleFrom(foregroundColor: p.muted),
                 child: const Text('Hapus'),
               ),
           ],
@@ -59,14 +90,14 @@ class ExertionField extends StatelessWidget {
           max: 10,
           divisions: 9,
           label: v == null ? null : '$v',
-          activeColor: v == null ? AppColors.muted : AppColors.lime,
+          activeColor: v == null ? p.muted : p.chartAccent,
           onChanged: (x) => onChanged(x.round()),
         ),
-        const Row(
+        Row(
           children: [
-            Text('Mudah', style: TextStyle(color: AppColors.muted, fontSize: 11)),
-            Spacer(),
-            Text('Maksimal', style: TextStyle(color: AppColors.muted, fontSize: 11)),
+            Text('Mudah', style: TextStyle(color: p.muted, fontSize: 11)),
+            const Spacer(),
+            Text('Maksimal', style: TextStyle(color: p.muted, fontSize: 11)),
           ],
         ),
       ],
@@ -83,18 +114,19 @@ class GearDropdown extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final options = context.watch<GearController>().forSport(sport);
     if (options.isEmpty) {
-      return const Text(
+      return Text(
         'Belum ada perlengkapan untuk olahraga ini. Tambahkan di Kamu → Perlengkapan.',
-        style: TextStyle(color: AppColors.muted, fontSize: 13, height: 1.4),
+        style: TextStyle(color: p.muted, fontSize: 13, height: 1.4),
       );
     }
     final selected = options.any((g) => g.id == value) ? value : null;
     return DropdownButtonFormField<int?>(
       initialValue: selected,
       isExpanded: true,
-      dropdownColor: AppColors.surfaceHigh,
+      dropdownColor: p.isDark ? p.surfaceHigh : p.surface,
       items: [
         const DropdownMenuItem<int?>(child: Text('Tanpa perlengkapan')),
         for (final g in options)
@@ -124,6 +156,7 @@ class PhotoStrip extends StatelessWidget {
       itemCount: paths.length + 1,
       separatorBuilder: (_, _) => const SizedBox(width: 8),
       itemBuilder: (context, i) {
+        final p = context.palette;
         if (i == paths.length) {
           return InkWell(
             onTap: onAdd,
@@ -131,15 +164,16 @@ class PhotoStrip extends StatelessWidget {
             child: Container(
               width: 84,
               decoration: BoxDecoration(
+                color: p.isDark ? null : p.surface,
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppColors.surfaceHigh, width: 1.5),
+                border: Border.all(color: p.inputBorder, width: 1.5),
               ),
-              child: const Column(
+              child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(Icons.add_a_photo_outlined, color: AppColors.lime),
-                  SizedBox(height: 4),
-                  Text('Foto', style: TextStyle(fontSize: 12)),
+                  Icon(Icons.add_a_photo_outlined, color: p.accent),
+                  const SizedBox(height: 4),
+                  const Text('Foto', style: TextStyle(fontSize: 12)),
                 ],
               ),
             ),
@@ -160,8 +194,8 @@ class PhotoStrip extends StatelessWidget {
                   errorBuilder: (_, _, _) => Container(
                     width: 84,
                     height: 84,
-                    color: AppColors.surfaceHigh,
-                    child: const Icon(Icons.broken_image_outlined, color: AppColors.muted),
+                    color: p.surfaceHigh,
+                    child: Icon(Icons.broken_image_outlined, color: p.muted),
                   ),
                 ),
               ),
@@ -175,7 +209,7 @@ class PhotoStrip extends StatelessWidget {
                   child: Container(
                     decoration: const BoxDecoration(color: Colors.black54, shape: BoxShape.circle),
                     padding: const EdgeInsets.all(3),
-                    child: const Icon(Icons.close_rounded, size: 16, semanticLabel: 'Hapus foto'),
+                    child: const Icon(Icons.close_rounded, size: 16, color: Colors.white, semanticLabel: 'Hapus foto'),
                   ),
                 ),
               ),

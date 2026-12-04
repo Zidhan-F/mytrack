@@ -26,6 +26,7 @@ class DistanceBarChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final maxValue = values.fold<double>(0, math.max);
     return Semantics(
       label: 'Grafik jarak',
@@ -48,10 +49,10 @@ class DistanceBarChart extends StatelessWidget {
                         height: values[i] <= 0 || maxValue <= 0 ? 3 : math.max(6, height * values[i] / maxValue),
                         decoration: BoxDecoration(
                           color: values[i] <= 0
-                              ? AppColors.surfaceHigh
+                              ? p.surfaceHigh
                               : (highlight == null || highlight == i)
-                              ? AppColors.lime
-                              : AppColors.lime.withValues(alpha: 0.75),
+                              ? p.chartAccent
+                              : p.chartAccent.withValues(alpha: p.isDark ? 0.75 : 0.65),
                           borderRadius: BorderRadius.circular(4),
                         ),
                       ),
@@ -59,7 +60,7 @@ class DistanceBarChart extends StatelessWidget {
                       Text(
                         labels[i],
                         style: TextStyle(
-                          color: highlight == i ? AppColors.text : AppColors.muted,
+                          color: highlight == i ? p.text : p.muted,
                           fontSize: 11,
                           fontWeight: highlight == i ? FontWeight.w700 : FontWeight.w500,
                         ),

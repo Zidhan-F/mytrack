@@ -28,6 +28,7 @@ class ActivityTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final a = activity;
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
@@ -51,7 +52,7 @@ class ActivityTile extends StatelessWidget {
                   const SizedBox(height: 4),
                   Text(
                     '${formatDayMonth(a.startedAt)} · ${a.sport.shortLabel}',
-                    style: const TextStyle(color: AppColors.muted, fontSize: 12),
+                    style: TextStyle(color: p.muted, fontSize: 12),
                   ),
                 ],
               ),
@@ -64,11 +65,11 @@ class ActivityTile extends StatelessWidget {
                   style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
                 ),
                 const SizedBox(height: 4),
-                Text(paceOrSpeedLabel(a, unit), style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+                Text(paceOrSpeedLabel(a, unit), style: TextStyle(color: p.muted, fontSize: 12)),
               ],
             ),
             const SizedBox(width: 4),
-            const Icon(Icons.chevron_right_rounded, color: AppColors.muted),
+            Icon(Icons.chevron_right_rounded, color: p.muted),
           ],
         ),
       ),

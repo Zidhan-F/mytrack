@@ -35,6 +35,7 @@ class ChallengesPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final goals = context.watch<GoalsController>();
     final activities = context.watch<ActivitiesController>().activities;
     final unit = context.watch<SettingsController>().value.unit;
@@ -69,7 +70,7 @@ class ChallengesPage extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             'Sisa ${current.first.daysLeft(now)} hari · progres dihitung dari aktivitasmu bulan ini',
-            style: const TextStyle(color: AppColors.muted, fontSize: 13),
+            style: TextStyle(color: p.muted, fontSize: 13),
           ),
           if (joined.isNotEmpty) ...[
             const SectionTitle('Kamu ikuti'),
@@ -83,20 +84,20 @@ class ChallengesPage extends StatelessWidget {
           ],
           const SectionTitle('Tersedia'),
           if (available.isEmpty)
-            const Text('Kamu sudah mengikuti semua tantangan bulan ini.', style: TextStyle(color: AppColors.muted)),
-          for (final p in available)
-            _ChallengeCard(progress: p, unit: unit, joined: false, onToggle: () => goals.join(p.challenge.id)),
+            Text('Kamu sudah mengikuti semua tantangan bulan ini.', style: TextStyle(color: p.muted)),
+          for (final item in available)
+            _ChallengeCard(progress: item, unit: unit, joined: false, onToggle: () => goals.join(item.challenge.id)),
           const SectionTitle('Lemari trofi'),
           if (trophies.isEmpty)
-            const SectionCard(
+            SectionCard(
               child: Row(
                 children: [
-                  IconBox(Icons.emoji_events_outlined),
-                  SizedBox(width: 14),
+                  const IconBox(Icons.emoji_events_outlined),
+                  const SizedBox(width: 14),
                   Expanded(
                     child: Text(
                       'Trofi muncul di sini saat kamu menuntaskan tantangan yang kamu ikuti.',
-                      style: TextStyle(color: AppColors.muted, height: 1.4),
+                      style: TextStyle(color: p.muted, height: 1.4),
                     ),
                   ),
                 ],
@@ -138,6 +139,7 @@ class _ChallengeCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final c = progress.challenge;
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -152,10 +154,10 @@ class _ChallengeCard extends StatelessWidget {
                   width: 52,
                   height: 52,
                   decoration: BoxDecoration(
-                    color: progress.completed ? AppColors.lime : AppColors.limeTint,
+                    color: progress.completed ? p.brandLime : p.limeTint,
                     shape: BoxShape.circle,
                   ),
-                  child: Icon(challengeIcon(c.badge), color: progress.completed ? AppColors.brandDark : AppColors.lime),
+                  child: Icon(challengeIcon(c.badge), color: progress.completed ? p.onBrandLime : p.accent),
                 ),
                 const SizedBox(width: 14),
                 Expanded(
@@ -164,7 +166,7 @@ class _ChallengeCard extends StatelessWidget {
                     children: [
                       Text(c.title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
                       const SizedBox(height: 4),
-                      Text(c.description, style: const TextStyle(color: AppColors.muted, fontSize: 13, height: 1.35)),
+                      Text(c.description, style: TextStyle(color: p.muted, fontSize: 13, height: 1.35)),
                     ],
                   ),
                 ),
@@ -183,14 +185,14 @@ class _ChallengeCard extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
-                      color: progress.completed ? AppColors.lime : AppColors.text,
+                      color: progress.completed ? p.accent : p.text,
                     ),
                   ),
                 ),
                 joined
                     ? TextButton(
                         onPressed: onToggle,
-                        style: TextButton.styleFrom(foregroundColor: AppColors.muted),
+                        style: TextButton.styleFrom(foregroundColor: p.muted),
                         child: const Text('Keluar'),
                       )
                     : FilledButton(

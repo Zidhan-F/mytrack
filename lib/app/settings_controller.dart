@@ -19,10 +19,13 @@ class SettingsController extends ChangeNotifier {
 
   Future<void> setUnit(DistanceUnit unit) => update(_value.copyWith(unit: unit));
   Future<void> setMapStyle(MapStyle style) => update(_value.copyWith(mapStyle: style));
+  Future<void> setThemeMode(AppThemeMode mode) => update(_value.copyWith(themeMode: mode));
   Future<void> setAutoPause(bool enabled) => update(_value.copyWith(autoPause: enabled));
 
   Future<void> setAudioCues(bool enabled) => update(_value.copyWith(audioCues: enabled));
   Future<void> setPrivacyMeters(int meters) => update(_value.copyWith(privacyMeters: meters));
+  Future<void> setCountdownEnabled(bool enabled) => update(_value.copyWith(countdownEnabled: enabled));
+  Future<void> recordBackup([DateTime? at]) => update(_value.copyWith(lastBackupAt: at ?? DateTime.now()));
   Future<void> setDisplayName(String name) => update(_value.copyWith(displayName: name.trim()));
 
   bool get weeklyGoalMigrated => _repository.weeklyGoalMigrated;

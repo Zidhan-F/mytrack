@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../../app/activities_controller.dart';
 import '../../app/settings_controller.dart';
 import '../../core/format.dart';
+import '../../core/maps_config.dart';
 import '../../core/theme.dart';
 import '../../domain/models/app_settings.dart';
 import '../../widgets/common.dart';
@@ -46,6 +47,35 @@ class _SettingsPageState extends State<SettingsPage> {
       ),
     );
     if (unit != null) await settings.setUnit(unit);
+  }
+
+  Future<void> _pickTheme(SettingsController settings) async {
+    final mode = await showModalBottomSheet<AppThemeMode>(
+      context: context,
+      useRootNavigator: true,
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final m in AppThemeMode.values)
+              ListTile(
+                leading: Icon(switch (m) {
+                  AppThemeMode.light => Icons.light_mode_rounded,
+                  AppThemeMode.dark => Icons.dark_mode_rounded,
+                  AppThemeMode.system => Icons.brightness_auto_rounded,
+                }),
+                title: Text(m.label),
+                subtitle: Text(m.subtitle),
+                trailing: m == settings.value.themeMode ? const Icon(Icons.check_rounded) : null,
+                onTap: () => Navigator.pop(c, m),
+              ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+    if (mode != null) await settings.setThemeMode(mode);
   }
 
   Future<void> _pickPrivacy(SettingsController settings) async {
@@ -102,9 +132,15 @@ class _SettingsPageState extends State<SettingsPage> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final controller = context.watch<SettingsController>();
     final s = controller.value;
-    final maps = context.watch<MapsAvailability?>()?.enabled ?? false;
+    final backend = context.watch<MapsAvailability?>()?.backend ?? MapBackend.preview;
+    final mapSubtitle = switch (backend) {
+      MapBackend.google => 'Google Maps',
+      MapBackend.openStreetMap => 'OpenStreetMap · gratis tanpa API key',
+      MapBackend.preview => 'Pratinjau rute',
+    };
     return Scaffold(
       appBar: AppBar(title: const Text('Pengaturan'), centerTitle: false),
       body: FutureBuilder<PackageInfo>(
@@ -128,14 +164,11 @@ class _SettingsPageState extends State<SettingsPage> {
                         children: [
                           const Text('MY TRACK', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
                           const SizedBox(height: 2),
-                          const Text(
-                            'Personal fitness tracker',
-                            style: TextStyle(color: AppColors.muted, fontSize: 13),
-                          ),
+                          Text('Personal fitness tracker', style: TextStyle(color: p.muted, fontSize: 13)),
                           const SizedBox(height: 2),
                           Text(
                             'Mode lokal · v${info?.version ?? '1.0.0'}',
-                            style: const TextStyle(color: AppColors.muted, fontSize: 13),
+                            style: TextStyle(color: p.muted, fontSize: 13),
                           ),
                         ],
                       ),
@@ -152,10 +185,15 @@ class _SettingsPageState extends State<SettingsPage> {
                     trailing: TrailingText(s.unit.symbol),
                     onTap: () => _pickUnit(controller),
                   ),
-                  const SettingsTile(title: 'Tema', subtitle: 'Electric Lime / Dark', trailing: TrailingText('Dark')),
+                  SettingsTile(
+                    title: 'Tema',
+                    subtitle: s.themeMode.subtitle,
+                    trailing: TrailingText(s.themeMode.label),
+                    onTap: () => _pickTheme(controller),
+                  ),
                   SettingsTile(
                     title: 'Jenis peta',
-                    subtitle: maps ? 'Google Maps' : 'Google Maps belum dikonfigurasi · pratinjau rute',
+                    subtitle: mapSubtitle,
                     trailing: TrailingText(s.mapStyle.label),
                     onTap: () => showMapStyleSheet(context),
                   ),
@@ -174,6 +212,12 @@ class _SettingsPageState extends State<SettingsPage> {
                     onTap: () => controller.setAutoPause(!s.autoPause),
                   ),
                   SettingsTile(
+                    title: 'Hitung mundur 3 detik',
+                    subtitle: 'Beri waktu 3-2-1 sebelum rekaman mulai berjalan',
+                    trailing: Switch(value: s.countdownEnabled, onChanged: controller.setCountdownEnabled),
+                    onTap: () => controller.setCountdownEnabled(!s.countdownEnabled),
+                  ),
+                  SettingsTile(
                     title: 'Petunjuk suara',
                     subtitle: 'Bacakan jarak, waktu, dan pace tiap ${s.unit.label.toLowerCase()}',
                     trailing: Switch(value: s.audioCues, onChanged: controller.setAudioCues),
@@ -182,7 +226,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   SettingsTile(
                     title: 'Target',
                     subtitle: 'Mingguan, bulanan, tahunan',
-                    trailing: const Icon(Icons.chevron_right_rounded, color: AppColors.muted),
+                    trailing: Icon(Icons.chevron_right_rounded, color: p.muted),
                     onTap: () => openPage<void>(context, const GoalsPage()),
                   ),
                 ],
@@ -218,7 +262,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   SettingsTile(
                     title: 'Privasi & data',
                     subtitle: 'Penyimpanan, izin, ekspor & hapus data',
-                    trailing: const Icon(Icons.chevron_right_rounded, color: AppColors.muted),
+                    trailing: Icon(Icons.chevron_right_rounded, color: p.muted),
                     onTap: () =>
                         Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PrivacyPage())),
                   ),
@@ -275,39 +319,42 @@ class _WeightDialogState extends State<_WeightDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Berat badan'),
-    content: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text(
-          'Hanya dipakai untuk estimasi kalori dan disimpan di perangkat.',
-          style: TextStyle(color: AppColors.muted, fontSize: 13),
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _controller,
-          autofocus: true,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: InputDecoration(suffixText: 'kg', errorText: _error),
-          onSubmitted: (_) => _submit(),
-        ),
-      ],
-    ),
-    actions: [
-      if (widget.initial != null)
-        TextButton(
-          onPressed: () => Navigator.pop(context, const _WeightResult(null)),
-          style: TextButton.styleFrom(foregroundColor: AppColors.error),
-          child: const Text('Hapus'),
-        ),
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        style: TextButton.styleFrom(foregroundColor: AppColors.muted),
-        child: const Text('Batal'),
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return AlertDialog(
+      title: const Text('Berat badan'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Hanya dipakai untuk estimasi kalori dan disimpan di perangkat.',
+            style: TextStyle(color: p.muted, fontSize: 13),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _controller,
+            autofocus: true,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(suffixText: 'kg', errorText: _error),
+            onSubmitted: (_) => _submit(),
+          ),
+        ],
       ),
-      TextButton(onPressed: _submit, child: const Text('Simpan')),
-    ],
-  );
+      actions: [
+        if (widget.initial != null)
+          TextButton(
+            onPressed: () => Navigator.pop(context, const _WeightResult(null)),
+            style: TextButton.styleFrom(foregroundColor: p.error),
+            child: const Text('Hapus'),
+          ),
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          style: TextButton.styleFrom(foregroundColor: p.muted),
+          child: const Text('Batal'),
+        ),
+        TextButton(onPressed: _submit, child: const Text('Simpan')),
+      ],
+    );
+  }
 }

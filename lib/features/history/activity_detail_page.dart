@@ -16,6 +16,7 @@ import '../../domain/models/activity.dart';
 import '../../domain/models/app_settings.dart';
 import '../../domain/models/segment.dart';
 import '../../domain/models/sport.dart';
+import '../../domain/models/track_point.dart';
 import '../../domain/services/analysis.dart';
 import '../../domain/services/best_efforts.dart';
 import '../../domain/services/metrics.dart';
@@ -26,6 +27,7 @@ import '../../widgets/common.dart';
 import '../../widgets/route_map.dart';
 import '../maps/create_segment_page.dart';
 import '../maps/segment_detail_page.dart';
+import 'activity_share_page.dart';
 
 /// Everything loaded for the detail screen.
 class _Detail {
@@ -38,7 +40,7 @@ class _Detail {
   final Map<int, int> segmentRanks;
 }
 
-enum _Menu { edit, photo, segment, route, gpx, delete }
+enum _Menu { share, edit, photo, segment, route, gpx, delete }
 
 /// Detail aktivitas: route, stats, charts, splits, best efforts, segments,
 /// photos and similar activities.
@@ -144,8 +146,16 @@ class _ActivityDetailPageState extends State<ActivityDetailPage> {
     }
   }
 
-  Future<void> _menu(_Menu m, Activity a) async {
+  Future<void> _share(_Detail d) async {
+    await openPage<void>(context, ActivitySharePage(activity: d.activity, photos: d.photos));
+    if (mounted) _reload();
+  }
+
+  Future<void> _menu(_Menu m, _Detail d) async {
+    final a = d.activity;
     switch (m) {
+      case _Menu.share:
+        await _share(d);
       case _Menu.edit:
         final changed = await openPage<bool>(context, ActivityEditPage(activity: a));
         if (changed ?? false) _reload();
@@ -176,13 +186,14 @@ class _ActivityDetailPageState extends State<ActivityDetailPage> {
           appBar: AppBar(
             title: const Text('Aktivitas'),
             actions: [
-              if (a != null)
+              if (d != null && a != null) ...[
+                IconButton(tooltip: 'Bagikan', icon: const Icon(Icons.share_rounded), onPressed: () => _share(d)),
                 PopupMenuButton<_Menu>(
                   tooltip: 'Opsi',
                   icon: const Icon(Icons.more_vert_rounded),
-                  color: AppColors.surfaceHigh,
-                  onSelected: (m) => _menu(m, a),
+                  onSelected: (m) => _menu(m, d),
                   itemBuilder: (_) => [
+                    const PopupMenuItem(value: _Menu.share, child: Text('Bagikan track & pace')),
                     const PopupMenuItem(value: _Menu.edit, child: Text('Ubah aktivitas')),
                     const PopupMenuItem(value: _Menu.photo, child: Text('Tambah foto')),
                     if (hasRoute) ...const [
@@ -193,6 +204,7 @@ class _ActivityDetailPageState extends State<ActivityDetailPage> {
                     const PopupMenuItem(value: _Menu.delete, child: Text('Hapus aktivitas')),
                   ],
                 ),
+              ],
             ],
           ),
           body: switch (snapshot.connectionState) {
@@ -201,8 +213,11 @@ class _ActivityDetailPageState extends State<ActivityDetailPage> {
             ConnectionState.done => _DetailBody(
               detail: d!,
               settings: settings,
+              onShare: () => _share(d),
               onAddPhoto: () => _addPhoto(d.activity),
               onRemovePhoto: _removePhoto,
+              onSaveRoute: hasRoute ? () => _saveRoute(d.activity) : null,
+              onExportGpx: hasRoute ? () => _exportGpx(d.activity) : null,
             ),
             _ => const Center(child: CircularProgressIndicator()),
           },
@@ -216,17 +231,24 @@ class _DetailBody extends StatelessWidget {
   const _DetailBody({
     required this.detail,
     required this.settings,
+    required this.onShare,
     required this.onAddPhoto,
     required this.onRemovePhoto,
+    this.onSaveRoute,
+    this.onExportGpx,
   });
 
   final _Detail detail;
   final AppSettings settings;
+  final VoidCallback onShare;
   final VoidCallback onAddPhoto;
   final ValueChanged<ActivityPhoto> onRemovePhoto;
+  final VoidCallback? onSaveRoute;
+  final VoidCallback? onExportGpx;
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final a = detail.activity;
     final unit = settings.unit;
     final controller = context.watch<ActivitiesController>();
@@ -234,6 +256,7 @@ class _DetailBody extends StatelessWidget {
     final achievements = controller.achievementsOf(a.id!);
     final effort = controller.relativeEffortOf(a);
     final splits = computeSplits(a.points, unitMeters: unit.meters);
+    final zones = computePaceZones(a.points);
     final timeFormat = DateFormat.Hm(appLocale);
     final hasRoute = a.points.length > 1;
     final speedSamples = hasRoute ? speedProfile(a.points) : const <ChartSample>[];
@@ -257,12 +280,12 @@ class _DetailBody extends StatelessWidget {
                   Text(settings.profileName, style: const TextStyle(fontWeight: FontWeight.w700)),
                   Text(
                     '${formatDate(a.startedAt)} · ${a.endedAt == null ? timeFormat.format(a.startedAt) : '${timeFormat.format(a.startedAt)}–${timeFormat.format(a.endedAt!)}'}',
-                    style: const TextStyle(color: AppColors.muted, fontSize: 12),
+                    style: TextStyle(color: p.muted, fontSize: 12),
                   ),
                 ],
               ),
             ),
-            Icon(sportIcon(a.sport), color: AppColors.lime),
+            Icon(sportIcon(a.sport), color: p.accent),
           ],
         ),
         const SizedBox(height: 14),
@@ -275,30 +298,53 @@ class _DetailBody extends StatelessWidget {
           children: [
             StatusPill(label: a.sport.label.toUpperCase()),
             if (a.workoutType != WorkoutType.none)
-              StatusPill(label: a.workoutType.label.toUpperCase(), color: AppColors.warning),
-            if (a.manual) const StatusPill(label: 'MANUAL', color: AppColors.muted),
+              StatusPill(label: a.workoutType.label.toUpperCase(), color: p.warning),
+            if (a.mood != null)
+              StatusPill(label: a.mood!.label.toUpperCase(), color: p.accent, icon: Icons.mood_rounded),
+            if (a.weather != null)
+              StatusPill(label: a.weather!.label.toUpperCase(), color: p.gps, icon: Icons.wb_sunny_outlined),
+            if (a.manual) StatusPill(label: 'MANUAL', color: p.muted),
             if (gear != null)
-              StatusPill(label: gear.name.toUpperCase(), color: AppColors.gps, icon: Icons.ice_skating_outlined),
+              StatusPill(label: gear.name.toUpperCase(), color: p.gps, icon: Icons.ice_skating_outlined),
           ],
         ),
         const SizedBox(height: 14),
         if (hasRoute)
-          RouteMap(points: a.points, revision: a.id ?? 0, style: settings.mapStyle, height: 240)
+          _DetailMapCard(points: a.points, revision: a.id ?? 0, style: settings.mapStyle)
         else
-          const SectionCard(
+          SectionCard(
             child: Row(
               children: [
-                IconBox(Icons.edit_note_rounded),
-                SizedBox(width: 14),
+                const IconBox(Icons.edit_note_rounded),
+                const SizedBox(width: 14),
                 Expanded(
-                  child: Text('Aktivitas manual tanpa rute GPS.', style: TextStyle(color: AppColors.muted)),
+                  child: Text('Aktivitas manual tanpa rute GPS.', style: TextStyle(color: p.muted)),
                 ),
               ],
             ),
           ),
         const SizedBox(height: 12),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              _QuickActionPill(icon: Icons.share_rounded, label: 'Bagikan kartu', highlight: true, onTap: onShare),
+              const SizedBox(width: 8),
+              _QuickActionPill(icon: Icons.add_a_photo_outlined, label: 'Tambah foto', onTap: onAddPhoto),
+              if (onSaveRoute != null) ...[
+                const SizedBox(width: 8),
+                _QuickActionPill(icon: Icons.route_rounded, label: 'Simpan rute', onTap: onSaveRoute!),
+              ],
+              if (onExportGpx != null) ...[
+                const SizedBox(width: 8),
+                _QuickActionPill(icon: Icons.ios_share_rounded, label: 'Ekspor GPX', onTap: onExportGpx!),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
         PhotoStrip(
-          paths: [for (final p in detail.photos) p.path],
+          paths: [for (final photo in detail.photos) photo.path],
           onAdd: onAddPhoto,
           onRemove: (i) => onRemovePhoto(detail.photos[i]),
           onOpen: (i) => _openPhoto(context, detail.photos[i].path),
@@ -384,7 +430,7 @@ class _DetailBody extends StatelessWidget {
           const SectionTitle('Elevasi'),
           SectionCard(
             child: LineChart(
-              series: [ChartSeries(elevationSamples, color: AppColors.gps, fill: true)],
+              series: [ChartSeries(elevationSamples, color: p.gps, fill: true)],
               yLabel: (v) => '${v.round()} m',
               xLabel: (x) => '${formatDistance(x, unit, decimals: 1)} ${unit.symbol}',
               semanticLabel: 'Grafik elevasi sepanjang rute',
@@ -395,6 +441,12 @@ class _DetailBody extends StatelessWidget {
           SectionTitle('Split per ${unit.symbol}'),
           SectionCard(
             child: _SplitList(splits: splits, sport: a.sport, unit: unit),
+          ),
+        ],
+        if (zones.isNotEmpty) ...[
+          SectionTitle(a.sport.prefersSpeed ? 'Distribusi kecepatan' : 'Distribusi pace'),
+          SectionCard(
+            child: _PaceZonesCard(zones: zones, sport: a.sport, unit: unit, palette: p),
           ),
         ],
         if (a.bestEfforts.isNotEmpty) ...[
@@ -426,7 +478,7 @@ class _DetailBody extends StatelessWidget {
                   ListTile(
                     dense: true,
                     leading: detail.segmentRanks[e.id] == null
-                        ? const Icon(Icons.timeline_rounded, color: AppColors.muted)
+                        ? Icon(Icons.timeline_rounded, color: p.muted)
                         : Medal(detail.segmentRanks[e.id]!, size: 26),
                     title: Text(e.segmentName, maxLines: 1, overflow: TextOverflow.ellipsis),
                     subtitle: Text('${formatDistance(e.segmentDistanceMeters, unit)} ${unit.symbol}'),
@@ -461,14 +513,16 @@ class _DetailBody extends StatelessWidget {
               child: Image.file(
                 File(path),
                 fit: BoxFit.contain,
-                errorBuilder: (_, _, _) => const Center(child: Text('Foto tidak ditemukan.')),
+                errorBuilder: (_, _, _) => const Center(
+                  child: Text('Foto tidak ditemukan.', style: TextStyle(color: Colors.white)),
+                ),
               ),
             ),
           ),
           SafeArea(
             child: IconButton(
               tooltip: 'Tutup',
-              icon: const Icon(Icons.close_rounded),
+              icon: const Icon(Icons.close_rounded, color: Colors.white),
               onPressed: () => Navigator.pop(c),
             ),
           ),
@@ -515,7 +569,7 @@ class _EffortRow extends StatelessWidget {
       children: [
         SizedBox(width: 30, child: rank == null ? null : Medal(rank!, size: 20)),
         Expanded(child: Text(label)),
-        Text(pace, style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+        Text(pace, style: TextStyle(color: context.palette.muted, fontSize: 12)),
         const SizedBox(width: 14),
         SizedBox(
           width: 70,
@@ -538,22 +592,26 @@ class _SplitList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fastest = splits.map((s) => s.paceSeconds).reduce((a, b) => a < b ? a : b);
-    const header = TextStyle(color: AppColors.muted, fontSize: 11);
+    final p = context.palette;
+    final fullSplits = splits.where((s) => !s.isPartial).toList();
+    final fastest = (fullSplits.isEmpty ? splits : fullSplits)
+        .map((s) => s.paceSeconds)
+        .reduce((a, b) => a < b ? a : b);
+    final header = TextStyle(color: p.muted, fontSize: 11, fontWeight: FontWeight.w600);
     return Column(
       children: [
         Row(
           children: [
             SizedBox(width: 28, child: Text(unit.symbol, style: header)),
             Expanded(child: Text(sport.prefersSpeed ? 'Kecepatan' : 'Pace', style: header)),
-            const SizedBox(
+            SizedBox(
               width: 56,
               child: Text('Elev', textAlign: TextAlign.right, style: header),
             ),
-            const SizedBox(width: 64),
+            const SizedBox(width: 68),
           ],
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: 6),
         for (final s in splits)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 5),
@@ -561,21 +619,37 @@ class _SplitList extends StatelessWidget {
               children: [
                 SizedBox(
                   width: 28,
-                  child: Text('${s.index}', style: const TextStyle(color: AppColors.muted, fontSize: 13)),
+                  child: Text(
+                    '${s.index}',
+                    style: TextStyle(
+                      color: !s.isPartial && (s.paceSeconds - fastest).abs() < 0.01 ? p.accent : p.muted,
+                      fontSize: 13,
+                      fontWeight: !s.isPartial && (s.paceSeconds - fastest).abs() < 0.01
+                          ? FontWeight.w800
+                          : FontWeight.w500,
+                    ),
+                  ),
                 ),
                 Expanded(
                   child: LayoutBuilder(
-                    builder: (context, c) => Align(
-                      alignment: Alignment.centerLeft,
-                      child: Container(
-                        height: 8,
-                        width: c.maxWidth * (fastest / s.paceSeconds).clamp(0.15, 1.0),
-                        decoration: BoxDecoration(
-                          color: s.isPartial ? AppColors.lime.withValues(alpha: 0.45) : AppColors.lime,
-                          borderRadius: BorderRadius.circular(4),
+                    builder: (context, c) {
+                      final isFastest = !s.isPartial && (s.paceSeconds - fastest).abs() < 0.01;
+                      return Align(
+                        alignment: Alignment.centerLeft,
+                        child: Container(
+                          height: 10,
+                          width: c.maxWidth * (fastest / s.paceSeconds).clamp(0.18, 1.0),
+                          decoration: BoxDecoration(
+                            color: s.isPartial
+                                ? p.chartAccent.withValues(alpha: 0.45)
+                                : (isFastest
+                                      ? (p.isDark ? p.brandLime : p.accent)
+                                      : p.chartAccent.withValues(alpha: 0.78)),
+                            borderRadius: BorderRadius.circular(5),
+                          ),
                         ),
-                      ),
-                    ),
+                      );
+                    },
                   ),
                 ),
                 SizedBox(
@@ -583,17 +657,21 @@ class _SplitList extends StatelessWidget {
                   child: Text(
                     s.elevationDelta == null ? '' : '${s.elevationDelta! >= 0 ? '+' : ''}${s.elevationDelta!.round()}',
                     textAlign: TextAlign.right,
-                    style: const TextStyle(color: AppColors.muted, fontSize: 12),
+                    style: TextStyle(color: p.muted, fontSize: 12),
                   ),
                 ),
                 SizedBox(
-                  width: 64,
+                  width: 68,
                   child: Text(
                     sport.prefersSpeed
-                        ? (3600 / s.paceSeconds).toStringAsFixed(1) // units per hour
+                        ? (3600 / s.paceSeconds).toStringAsFixed(1)
                         : (s.isPartial ? '${formatPaceValue(s.paceSeconds)}*' : formatPaceValue(s.paceSeconds)),
                     textAlign: TextAlign.right,
-                    style: const TextStyle(fontWeight: FontWeight.w700, fontFeatures: [FontFeature.tabularFigures()]),
+                    style: TextStyle(
+                      color: !s.isPartial && (s.paceSeconds - fastest).abs() < 0.01 ? p.accent : p.text,
+                      fontWeight: FontWeight.w700,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
                   ),
                 ),
               ],
@@ -606,6 +684,134 @@ class _SplitList extends StatelessWidget {
               '* Split terakhir ${(splits.last.distanceMeters).round()} m, dinormalisasi per ${unit.symbol}.',
             ),
           ),
+      ],
+    );
+  }
+}
+
+class _QuickActionPill extends StatelessWidget {
+  const _QuickActionPill({required this.icon, required this.label, required this.onTap, this.highlight = false});
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final bool highlight;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Material(
+      color: highlight ? p.limeTint : p.surface,
+      shape: StadiumBorder(side: BorderSide(color: highlight ? p.accent : p.border)),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 40),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 16, color: highlight ? p.accent : p.text),
+                const SizedBox(width: 6),
+                Text(
+                  label,
+                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: highlight ? p.accent : p.text),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PaceZonesCard extends StatelessWidget {
+  const _PaceZonesCard({required this.zones, required this.sport, required this.unit, required this.palette});
+
+  final List<PaceZoneBucket> zones;
+  final Sport sport;
+  final DistanceUnit unit;
+  final AppPalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = palette;
+    final peak = zones.map((z) => z.fraction).reduce((a, b) => a > b ? a : b);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final z in zones)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 5),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 84,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Z${z.zone} ${z.label}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (context, c) => Stack(
+                      children: [
+                        Container(
+                          height: 10,
+                          width: c.maxWidth,
+                          decoration: BoxDecoration(color: p.surfaceHigh, borderRadius: BorderRadius.circular(5)),
+                        ),
+                        if (z.seconds > 0)
+                          Container(
+                            height: 10,
+                            width: c.maxWidth * (peak <= 0 ? 0 : (z.fraction / peak).clamp(0.08, 1.0)),
+                            decoration: BoxDecoration(
+                              color: p.isDark
+                                  ? paceColorForRatio((z.zone - 1) / 4)
+                                  : Color.lerp(p.error, p.accent, (z.zone - 1) / 4),
+                              borderRadius: BorderRadius.circular(5),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                SizedBox(
+                  width: 44,
+                  child: Text(
+                    '${(z.fraction * 100).round()}%',
+                    textAlign: TextAlign.right,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+                SizedBox(
+                  width: 52,
+                  child: Text(
+                    formatDuration(z.seconds),
+                    textAlign: TextAlign.right,
+                    style: TextStyle(
+                      color: p.muted,
+                      fontSize: 11.5,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        Footnote(
+          'Berdasarkan kecepatan bergerak GPS relatif terhadap median ${sport.prefersSpeed ? 'kecepatan' : 'pace'} sesi ini (${unit.symbol}).',
+        ),
       ],
     );
   }
@@ -637,7 +843,7 @@ class _SimilarActivitiesState extends State<_SimilarActivities> {
         children: [
           SectionTitle('Aktivitas serupa (${list.length})'),
           SectionCard(
-            color: AppColors.limeTint,
+            color: context.palette.limeTint,
             child: Text(
               rank == 1
                   ? 'Tercepat dari ${all.length} kali kamu menempuh rute ini.'
@@ -674,6 +880,8 @@ class _ActivityEditPageState extends State<ActivityEditPage> {
   late Sport _sport = a.sport;
   late WorkoutType _type = a.workoutType;
   late int? _rpe = a.perceivedExertion;
+  late ActivityMood? _mood = a.mood;
+  late ActivityWeather? _weather = a.weather;
   late int? _gearId = a.gearId;
   bool _saving = false;
 
@@ -697,6 +905,10 @@ class _ActivityEditPageState extends State<ActivityEditPage> {
           workoutType: _type,
           perceivedExertion: _rpe,
           clearExertion: _rpe == null,
+          mood: _mood,
+          clearMood: _mood == null,
+          weather: _weather,
+          clearWeather: _weather == null,
           gearId: _gearId,
           clearGear: _gearId == null,
         ),
@@ -736,6 +948,10 @@ class _ActivityEditPageState extends State<ActivityEditPage> {
         WorkoutTypeChips(value: _type, onChanged: (t) => setState(() => _type = t)),
         const FieldLabel('Tingkat usaha'),
         ExertionField(value: _rpe, onChanged: (v) => setState(() => _rpe = v)),
+        const FieldLabel('Perasaan (opsional)'),
+        MoodChips(value: _mood, onChanged: (v) => setState(() => _mood = v)),
+        const FieldLabel('Cuaca (opsional)'),
+        WeatherChips(value: _weather, onChanged: (v) => setState(() => _weather = v)),
         const FieldLabel('Perlengkapan'),
         GearDropdown(sport: _sport, value: _gearId, onChanged: (id) => setState(() => _gearId = id)),
         const SizedBox(height: 20),
@@ -745,4 +961,80 @@ class _ActivityEditPageState extends State<ActivityEditPage> {
       ],
     ),
   );
+}
+
+class _DetailMapCard extends StatefulWidget {
+  const _DetailMapCard({required this.points, required this.revision, required this.style});
+  final List<TrackPoint> points;
+  final int revision;
+  final MapStyle style;
+
+  @override
+  State<_DetailMapCard> createState() => _DetailMapCardState();
+}
+
+class _DetailMapCardState extends State<_DetailMapCard> {
+  bool _colorByPace = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        RouteMap(
+          points: widget.points,
+          revision: widget.revision,
+          style: widget.style,
+          height: 240,
+          colorByPace: _colorByPace,
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 12,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          alignment: WrapAlignment.spaceBetween,
+          children: [
+            FilterChip(
+              label: const Text('Warna pace'),
+              selected: _colorByPace,
+              onSelected: (v) => setState(() => _colorByPace = v),
+              selectedColor: p.limeTint,
+              checkmarkColor: p.accent,
+              labelStyle: TextStyle(
+                color: _colorByPace ? p.accent : p.muted,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            if (_colorByPace)
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text('Lambat', style: TextStyle(color: p.muted, fontSize: 11)),
+                  const SizedBox(width: 6),
+                  Container(
+                    width: 56,
+                    height: 6,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(999),
+                      border: p.isDark ? null : Border.all(color: p.border, width: 0.5),
+                      gradient: LinearGradient(
+                        colors: [paceColorForRatio(0), paceColorForRatio(0.5), paceColorForRatio(1)],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    'Cepat',
+                    style: TextStyle(color: p.accent, fontSize: 11, fontWeight: FontWeight.w600),
+                  ),
+                ],
+              ),
+          ],
+        ),
+      ],
+    );
+  }
 }
