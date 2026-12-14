@@ -16,6 +16,7 @@ import 'package:mytrack/domain/services/challenges.dart';
 import 'package:mytrack/domain/services/geo.dart';
 import 'package:mytrack/domain/services/metrics.dart';
 import 'package:mytrack/domain/services/route_tools.dart';
+import 'package:mytrack/features/onboarding/tutorial_catalog.dart';
 import 'package:mytrack/features/tracking/voice_coach.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -46,7 +47,13 @@ Future<TestHarness> createHarness({
   sqfliteFfiInit();
   await initializeDateFormatting(appLocale);
   Intl.defaultLocale = appLocale;
-  SharedPreferences.setMockInitialValues({'weightKg': 68.0, 'countdownEnabled': false, ...prefs});
+  SharedPreferences.setMockInitialValues({
+    'weightKg': 68.0,
+    'countdownEnabled': false,
+    'onboarded': true,
+    'seenTutorials': TutorialTopic.allIds,
+    ...prefs,
+  });
   PackageInfo.setMockInitialValues(
     appName: 'MY TRACK',
     packageName: 'com.zidhan.mytrack',
@@ -56,7 +63,7 @@ Future<TestHarness> createHarness({
   );
   final db = await AppDatabase.open(factory: databaseFactoryFfi, path: inMemoryDatabasePath);
   final gps = FakeLocationService();
-  final clock = FakeClock();
+  final clock = FakeClock(DateTime.now());
   final voice = RecordingVoiceCoach();
   final photos = FakePhotoStore();
   final deps = AppDependencies.forDatabase(

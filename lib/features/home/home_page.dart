@@ -18,6 +18,8 @@ import '../../widgets/common.dart';
 import '../../widgets/feed_card.dart';
 import '../history/activity_detail_page.dart';
 import '../history/activity_share_page.dart';
+import '../onboarding/tutorial_catalog.dart';
+import '../onboarding/tutorial_widgets.dart';
 import '../record/gpx_import.dart';
 import '../record/manual_entry_page.dart';
 import '../tracking/tracker_controller.dart';
@@ -54,6 +56,7 @@ class HomePage extends StatelessWidget {
     final list = controller.activities;
 
     final header = <Widget>[
+      const FeatureTutorialBanner(topic: TutorialTopic.home),
       if (controller.error != null) ...[
         SectionCard(color: p.errorTint, child: Text(controller.error!)),
         const SizedBox(height: 12),
@@ -102,6 +105,7 @@ class HomePage extends StatelessWidget {
         centerTitle: false,
         title: const BrandWordmark(),
         actions: [
+          const TutorialHelpButton(topic: TutorialTopic.home),
           PopupMenuButton<_AddAction>(
             tooltip: 'Tambah aktivitas',
             icon: const Icon(Icons.add_circle_outline_rounded),

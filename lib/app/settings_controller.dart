@@ -4,12 +4,55 @@ import '../data/repositories/settings_repository.dart';
 import '../domain/models/app_settings.dart';
 
 class SettingsController extends ChangeNotifier {
-  SettingsController(this._repository) : _value = _repository.load();
+  SettingsController(this._repository)
+    : _value = _repository.load(),
+      _onboarded = _repository.onboarded,
+      _seenTutorials = _repository.seenTutorials;
 
   final SettingsRepository _repository;
   AppSettings _value;
+  bool _onboarded;
+  Set<String> _seenTutorials;
 
   AppSettings get value => _value;
+  bool get onboarded => _onboarded;
+  Set<String> get seenTutorials => Set.unmodifiable(_seenTutorials);
+  bool isTutorialSeen(String id) => _seenTutorials.contains(id);
+
+  Future<void> completeOnboarding() async {
+    if (_onboarded) return;
+    _onboarded = true;
+    notifyListeners();
+    await _repository.setOnboarded(true);
+  }
+
+  Future<void> resetOnboarding() async {
+    _onboarded = false;
+    notifyListeners();
+    await _repository.setOnboarded(false);
+  }
+
+  Future<void> markTutorialSeen(String id) async {
+    if (_seenTutorials.contains(id)) return;
+    _seenTutorials = {..._seenTutorials, id};
+    notifyListeners();
+    await _repository.saveSeenTutorials(_seenTutorials);
+  }
+
+  Future<void> markAllTutorialsSeen(Iterable<String> ids) async {
+    final next = {..._seenTutorials, ...ids};
+    if (next.length == _seenTutorials.length) return;
+    _seenTutorials = next;
+    notifyListeners();
+    await _repository.saveSeenTutorials(_seenTutorials);
+  }
+
+  Future<void> resetAllTutorials() async {
+    if (_seenTutorials.isEmpty) return;
+    _seenTutorials = const {};
+    notifyListeners();
+    await _repository.saveSeenTutorials(_seenTutorials);
+  }
 
   Future<void> update(AppSettings next) async {
     _value = next;

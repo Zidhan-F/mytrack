@@ -27,6 +27,8 @@ import '../../widgets/common.dart';
 import '../../widgets/route_map.dart';
 import '../maps/create_segment_page.dart';
 import '../maps/segment_detail_page.dart';
+import '../onboarding/tutorial_catalog.dart';
+import '../onboarding/tutorial_widgets.dart';
 import 'activity_share_page.dart';
 
 /// Everything loaded for the detail screen.
@@ -186,6 +188,7 @@ class _ActivityDetailPageState extends State<ActivityDetailPage> {
           appBar: AppBar(
             title: const Text('Aktivitas'),
             actions: [
+              const TutorialHelpButton(topic: TutorialTopic.activityDetail),
               if (d != null && a != null) ...[
                 IconButton(tooltip: 'Bagikan', icon: const Icon(Icons.share_rounded), onPressed: () => _share(d)),
                 PopupMenuButton<_Menu>(
@@ -269,6 +272,7 @@ class _DetailBody extends StatelessWidget {
     return ListView(
       padding: pagePadding,
       children: [
+        const FeatureTutorialBanner(topic: TutorialTopic.activityDetail, compact: true),
         Row(
           children: [
             InitialsAvatar(settings.profileName, size: 42),

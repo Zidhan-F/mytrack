@@ -23,6 +23,8 @@ import '../../widgets/activity_fields.dart';
 import '../../widgets/common.dart';
 import '../../widgets/route_map.dart';
 import '../history/activity_detail_page.dart';
+import '../onboarding/tutorial_catalog.dart';
+import '../onboarding/tutorial_widgets.dart';
 import '../tracking/location_service.dart';
 import '../tracking/tracker_controller.dart';
 import 'gps_status.dart';
@@ -252,6 +254,12 @@ class _SetupViewState extends State<_SetupView> with WidgetsBindingObserver {
                             active: settings.audioCues,
                             onTap: () => settingsController.setAudioCues(!settings.audioCues),
                           ),
+                          const SizedBox(width: 8),
+                          _MapIconButton(
+                            tooltip: 'Panduan Rekam',
+                            icon: Icons.help_outline_rounded,
+                            onTap: () => showFeatureTutorialSheet(context, TutorialTopic.recordSetup),
+                          ),
                         ],
                       ),
                       if (tracker.gps.isProblem) ...[
@@ -302,6 +310,11 @@ class _SetupViewState extends State<_SetupView> with WidgetsBindingObserver {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
+                      const FeatureTutorialBanner(
+                        topic: TutorialTopic.recordSetup,
+                        compact: true,
+                        margin: EdgeInsets.only(bottom: 10),
+                      ),
                       Row(
                         children: [
                           Text(
@@ -659,6 +672,11 @@ class _LiveViewState extends State<_LiveView> {
                 : ListView(
                     padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
                     children: [
+                      const FeatureTutorialBanner(
+                        topic: TutorialTopic.recordLive,
+                        compact: true,
+                        margin: EdgeInsets.only(bottom: 10),
+                      ),
                       if (t.notice != null) ...[
                         _NoticeBanner(message: t.notice!, onClose: t.clearNotice),
                         const SizedBox(height: 10),

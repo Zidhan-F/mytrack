@@ -10,6 +10,8 @@ import '../../domain/services/route_tools.dart';
 import '../../widgets/activity_fields.dart';
 import '../../widgets/common.dart';
 import '../../widgets/route_map.dart';
+import '../onboarding/tutorial_catalog.dart';
+import '../onboarding/tutorial_widgets.dart';
 import 'segment_detail_page.dart';
 
 /// Picks part of an activity route to become a segment.
@@ -74,10 +76,17 @@ class _CreateSegmentPageState extends State<CreateSegmentPage> {
     final sameSegment = points[start].segment == points[end].segment;
     final climb = climbOf(points.sublist(start, end + 1));
     return Scaffold(
-      appBar: AppBar(title: const Text('Buat segmen')),
+      appBar: AppBar(
+        title: const Text('Buat segmen'),
+        actions: const [
+          TutorialHelpButton(topic: TutorialTopic.createSegment),
+          SizedBox(width: 4),
+        ],
+      ),
       body: ListView(
         padding: pagePadding,
         children: [
+          const FeatureTutorialBanner(topic: TutorialTopic.createSegment, compact: true),
           RouteMap(
             points: points,
             revision: widget.activity.id ?? 0,

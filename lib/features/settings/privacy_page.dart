@@ -14,6 +14,8 @@ import '../../core/tile_cache.dart';
 import '../../data/io/csv_codec.dart';
 import '../../data/repositories/activity_repository.dart';
 import '../../widgets/common.dart';
+import '../onboarding/tutorial_catalog.dart';
+import '../onboarding/tutorial_widgets.dart';
 import '../tracking/location_service.dart';
 import '../tracking/tracker_controller.dart';
 
@@ -211,10 +213,17 @@ class _PrivacyPageState extends State<PrivacyPage> with WidgetsBindingObserver {
     final p = context.palette;
     final location = context.read<LocationService>();
     return Scaffold(
-      appBar: AppBar(title: const Text('Privasi & data')),
+      appBar: AppBar(
+        title: const Text('Privasi & data'),
+        actions: const [
+          TutorialHelpButton(topic: TutorialTopic.privacyBackup),
+          SizedBox(width: 4),
+        ],
+      ),
       body: ListView(
         padding: pagePadding,
         children: [
+          const FeatureTutorialBanner(topic: TutorialTopic.privacyBackup, compact: true),
           SectionCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

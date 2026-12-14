@@ -21,6 +21,8 @@ import '../../domain/services/route_tools.dart';
 import '../../widgets/activity_fields.dart';
 import '../../widgets/activity_share_card.dart';
 import '../../widgets/common.dart';
+import '../onboarding/tutorial_catalog.dart';
+import '../onboarding/tutorial_widgets.dart';
 
 typedef ShareImageCallback = Future<void> Function({
   required String fileName,
@@ -257,12 +259,20 @@ class _ActivitySharePageState extends State<ActivitySharePage> {
     ];
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Bagikan aktivitas'), centerTitle: false),
+      appBar: AppBar(
+        title: const Text('Bagikan aktivitas'),
+        centerTitle: false,
+        actions: const [
+          TutorialHelpButton(topic: TutorialTopic.shareStudio),
+          SizedBox(width: 4),
+        ],
+      ),
       body: SingleChildScrollView(
         padding: pagePadding,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            const FeatureTutorialBanner(topic: TutorialTopic.shareStudio, compact: true),
             Center(
               child: ConstrainedBox(
                 constraints: BoxConstraints(maxWidth: _aspect == ShareCardAspect.story ? 260 : 340),

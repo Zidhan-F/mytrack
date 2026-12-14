@@ -10,6 +10,7 @@ import '../../core/theme.dart';
 import '../../domain/models/app_settings.dart';
 import '../../widgets/common.dart';
 import '../../widgets/route_map.dart';
+import '../onboarding/tutorial_hub_page.dart';
 import '../record/map_style_sheet.dart';
 import '../you/goals_page.dart';
 import 'privacy_page.dart';
@@ -265,6 +266,12 @@ class _SettingsPageState extends State<SettingsPage> {
                     trailing: Icon(Icons.chevron_right_rounded, color: p.muted),
                     onTap: () =>
                         Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PrivacyPage())),
+                  ),
+                  SettingsTile(
+                    title: 'Panduan & tutorial',
+                    subtitle: 'Tur awal dan cara pakai tiap fitur',
+                    trailing: Icon(Icons.chevron_right_rounded, color: p.muted),
+                    onTap: () => openPage<void>(context, const TutorialHubPage()),
                   ),
                   SettingsTile(
                     title: 'Tentang aplikasi',

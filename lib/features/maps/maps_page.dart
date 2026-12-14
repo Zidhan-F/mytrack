@@ -10,6 +10,8 @@ import '../../domain/models/sport.dart';
 import '../../widgets/activity_tile.dart';
 import '../../widgets/common.dart';
 import '../../widgets/route_map.dart';
+import '../onboarding/tutorial_catalog.dart';
+import '../onboarding/tutorial_widgets.dart';
 import '../record/gpx_import.dart';
 import 'route_detail_page.dart';
 import 'segment_detail_page.dart';
@@ -23,7 +25,12 @@ class MapsPage extends StatelessWidget {
     length: 3,
     child: Scaffold(
       appBar: _MapsAppBar(),
-      body: TabBarView(children: [_RoutesTab(), _SegmentsTab(), _HeatmapTab()]),
+      body: Column(
+        children: [
+          FeatureTutorialBanner(topic: TutorialTopic.maps, compact: true, margin: EdgeInsets.fromLTRB(16, 10, 16, 2)),
+          Expanded(child: TabBarView(children: [_RoutesTab(), _SegmentsTab(), _HeatmapTab()])),
+        ],
+      ),
     ),
   );
 }
@@ -39,6 +46,7 @@ class _MapsAppBar extends StatelessWidget implements PreferredSizeWidget {
     title: const Text('Peta'),
     centerTitle: false,
     actions: [
+      const TutorialHelpButton(topic: TutorialTopic.maps),
       IconButton(
         tooltip: 'Impor rute GPX',
         icon: const Icon(Icons.file_upload_outlined),

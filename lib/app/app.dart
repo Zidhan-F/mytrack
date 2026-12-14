@@ -15,6 +15,7 @@ import '../data/repositories/interval_repository.dart';
 import '../data/repositories/library_repository.dart';
 import '../data/repositories/settings_repository.dart';
 import '../domain/models/app_settings.dart';
+import '../features/onboarding/onboarding_page.dart';
 import '../features/tracking/location_service.dart';
 import '../features/tracking/tracker_controller.dart';
 import '../features/tracking/voice_coach.dart';
@@ -218,6 +219,7 @@ class MyTrackApp extends StatelessWidget {
       child: Builder(
         builder: (context) {
           final themeMode = context.select<SettingsController, AppThemeMode>((s) => s.value.themeMode);
+          final onboarded = context.select<SettingsController, bool>((s) => s.onboarded);
           return MaterialApp(
             title: 'MY TRACK',
             debugShowCheckedModeBanner: false,
@@ -235,7 +237,7 @@ class MyTrackApp extends StatelessWidget {
               value: AppTheme.systemOverlayStyle(Theme.of(context).brightness),
               child: child ?? const SizedBox.shrink(),
             ),
-            home: const AppShell(),
+            home: onboarded ? const AppShell() : const OnboardingPage(),
           );
         },
       ),

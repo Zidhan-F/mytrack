@@ -9,6 +9,8 @@ import '../../core/theme.dart';
 import '../../domain/models/app_settings.dart';
 import '../../domain/services/challenges.dart';
 import '../../widgets/common.dart';
+import '../onboarding/tutorial_catalog.dart';
+import '../onboarding/tutorial_widgets.dart';
 
 IconData challengeIcon(ChallengeBadge badge) => switch (badge) {
   ChallengeBadge.distance => Icons.directions_run_rounded,
@@ -62,10 +64,18 @@ class ChallengesPage extends StatelessWidget {
     trophies.sort((a, b) => b.completedAt!.compareTo(a.completedAt!));
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Tantangan'), centerTitle: false),
+      appBar: AppBar(
+        title: const Text('Tantangan'),
+        centerTitle: false,
+        actions: const [
+          TutorialHelpButton(topic: TutorialTopic.challenges),
+          SizedBox(width: 4),
+        ],
+      ),
       body: ListView(
         padding: pagePadding,
         children: [
+          const FeatureTutorialBanner(topic: TutorialTopic.challenges, compact: true),
           Text('Tantangan ${formatMonthYear(now)}', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
           const SizedBox(height: 4),
           Text(

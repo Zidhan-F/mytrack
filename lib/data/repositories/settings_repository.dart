@@ -20,6 +20,7 @@ class SettingsRepository {
   static const _countdown = 'countdownEnabled';
   static const _lastBackupAt = 'lastBackupAt';
   static const _goalMigrated = 'weeklyGoalMigrated';
+  static const _seenTutorials = 'seenTutorials';
 
   AppSettings load() {
     final goal = _prefs.getDouble(_goal);
@@ -65,7 +66,11 @@ class SettingsRepository {
   }
 
   bool get onboarded => _prefs.getBool(_onboarded) ?? false;
-  Future<void> setOnboarded() => _prefs.setBool(_onboarded, true);
+  Future<void> setOnboarded([bool done = true]) => _prefs.setBool(_onboarded, done);
+
+  Set<String> get seenTutorials => (_prefs.getStringList(_seenTutorials) ?? const <String>[]).toSet();
+
+  Future<void> saveSeenTutorials(Set<String> ids) => _prefs.setStringList(_seenTutorials, ids.toList()..sort());
 
   /// Whether the v1 weekly distance target was turned into a goal.
   bool get weeklyGoalMigrated => _prefs.getBool(_goalMigrated) ?? false;

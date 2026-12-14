@@ -14,6 +14,8 @@ import '../../domain/services/progress.dart';
 import '../../domain/services/training.dart';
 import '../../widgets/bar_chart.dart';
 import '../../widgets/common.dart';
+import '../onboarding/tutorial_catalog.dart';
+import '../onboarding/tutorial_widgets.dart';
 import '../settings/settings_page.dart';
 import 'activity_list.dart';
 import 'best_efforts_page.dart';
@@ -35,6 +37,7 @@ class YouPage extends StatelessWidget {
         title: const Text('Kamu'),
         centerTitle: false,
         actions: [
+          const TutorialHelpButton(topic: TutorialTopic.you),
           IconButton(
             tooltip: 'Pengaturan',
             icon: const Icon(Icons.settings_outlined),
@@ -160,6 +163,7 @@ class _ProgressTabState extends State<_ProgressTab> {
     return ListView(
       padding: pagePadding.copyWith(top: 16),
       children: [
+        const FeatureTutorialBanner(topic: TutorialTopic.you),
         Row(
           children: [
             InitialsAvatar(settings.profileName, size: 60),
