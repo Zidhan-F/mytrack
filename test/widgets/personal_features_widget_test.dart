@@ -251,6 +251,17 @@ void main() {
     await tester.pumpWidget(MyTrackApp(dependencies: h.dependencies));
     await settle(tester);
 
+    // Home feed supports Strava-style sport filter chips & shows Relative Effort.
+    expect(find.textContaining('Usaha '), findsWidgets);
+    await tester.tap(await reveal(tester, 'Lari'));
+    await tester.pumpAndSettle();
+    expect(find.text('Aktivitasmu (1)'), findsOneWidget);
+    await tester.ensureVisible(find.text('Semua'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Semua'));
+    await tester.pumpAndSettle();
+    expect(find.text('Aktivitasmu'), findsOneWidget);
+
     // Home feed cards expose quick Share, Analysis, and Edit actions.
     final analisis = find.text('Analisis');
     await tester.scrollUntilVisible(analisis.first, 200, scrollable: verticalList());
@@ -259,13 +270,18 @@ void main() {
     expect(find.text('Bagikan'), findsWidgets);
     expect(analisis, findsWidgets);
     expect(find.text('Ubah'), findsWidgets);
+    expect(tester.takeException(), isNull, reason: 'home feed');
 
-    // Tap Analisis -> Activity Detail shows Strava quick actions + Pace distribution card.
+    // Tap Analisis -> Activity Detail shows Strava quick actions, GAP metric, and 6-zone Pace distribution card.
     await tester.tap(analisis.first);
     await settle(tester);
     expect(await reveal(tester, 'Bagikan kartu'), findsOneWidget);
+    expect(find.text('GAP'), findsWidgets);
+    expect(find.text('Pace terbaik'), findsOneWidget);
     expect(await reveal(tester, 'Distribusi pace'), findsOneWidget);
-    expect(find.textContaining('Z3 Stabil'), findsOneWidget);
+    expect(find.textContaining('Z1 Pemulihan'), findsOneWidget);
+    expect(find.textContaining('Z4 Ambang'), findsOneWidget);
+    expect(tester.takeException(), isNull);
 
     // Open You tab -> switch 12-week metric from Jarak to Waktu and inspect Weekly Relative Effort.
     await tester.tap(find.text('Kamu'));
@@ -275,6 +291,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('12 minggu terakhir · waktu'), findsOneWidget);
     expect(await reveal(tester, 'USAHA RELATIF MINGGU INI'), findsOneWidget);
+    expect(tester.takeException(), isNull, reason: 'you tab');
 
     // Record tab -> start recording -> toggle full-screen live map mode and back to metrics.
     await tester.tap(find.text('Rekam'));
@@ -288,6 +305,6 @@ void main() {
     await tester.tap(find.text('Metrik'));
     await tester.pumpAndSettle();
     expect(await reveal(tester, 'Peta penuh'), findsOneWidget);
-    expect(tester.takeException(), isNull);
+    expect(tester.takeException(), isNull, reason: 'record tab');
   });
 }

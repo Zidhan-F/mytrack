@@ -13,6 +13,7 @@ import '../../widgets/route_map.dart';
 import '../onboarding/tutorial_catalog.dart';
 import '../onboarding/tutorial_widgets.dart';
 import '../record/gpx_import.dart';
+import '../record/map_style_sheet.dart';
 import 'route_detail_page.dart';
 import 'segment_detail_page.dart';
 
@@ -230,12 +231,17 @@ class _HeatmapTabState extends State<_HeatmapTab> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     final activities = context.watch<ActivitiesController>().activities;
-    final style = context.watch<SettingsController>().value.mapStyle;
-    final lines = [
+    final settings = context.watch<SettingsController>().value;
+    final style = settings.mapStyle;
+    final unit = settings.unit;
+    final matching = [
       for (final a in activities)
-        if ((_sport == null || a.sport == _sport) && a.summary.length > 1) a.summary,
+        if ((_sport == null || a.sport == _sport) && a.summary.length > 1) a,
     ];
+    final lines = [for (final a in matching) a.summary];
+    final totalMeters = matching.fold<double>(0, (sum, a) => sum + a.distanceMeters);
     return ListView(
       padding: pagePadding.copyWith(top: 14),
       children: [
@@ -246,12 +252,47 @@ class _HeatmapTabState extends State<_HeatmapTab> {
           onSelected: (s) => setState(() => _sport = s),
         ),
         const SizedBox(height: 12),
-        LinesMap(
-          lines: lines,
-          heat: true,
-          style: style,
-          height: 420,
-          emptyText: 'Heatmap pribadi muncul setelah kamu merekam aktivitas GPS.',
+        Stack(
+          children: [
+            LinesMap(
+              lines: lines,
+              heat: true,
+              style: style,
+              height: 420,
+              emptyText: 'Heatmap pribadi muncul setelah kamu merekam aktivitas GPS.',
+            ),
+            if (lines.isNotEmpty)
+              Positioned(
+                top: 10,
+                left: 10,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: p.navBar.withValues(alpha: 0.9),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: p.border),
+                  ),
+                  child: Text(
+                    '${lines.length} aktivitas · ${formatDistance(totalMeters, unit)} ${unit.symbol}',
+                    style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ),
+            Positioned(
+              top: 10,
+              right: 10,
+              child: Material(
+                color: p.navBar.withValues(alpha: 0.9),
+                shape: CircleBorder(side: BorderSide(color: p.border)),
+                child: IconButton(
+                  tooltip: 'Gaya peta',
+                  visualDensity: VisualDensity.compact,
+                  icon: Icon(Icons.layers_outlined, size: 19, color: p.text),
+                  onPressed: () => showMapStyleSheet(context),
+                ),
+              ),
+            ),
+          ],
         ),
         Footnote(
           '${lines.length} aktivitas. Jalur yang sering kamu lewati tampak lebih terang. '

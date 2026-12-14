@@ -10,9 +10,11 @@ import '../../core/theme.dart';
 import '../../domain/models/activity.dart';
 import '../../domain/models/app_settings.dart';
 import '../../domain/models/goal.dart';
+import '../../domain/models/sport.dart';
 import '../../domain/services/progress.dart';
 import '../../domain/services/stats.dart';
 import '../../domain/services/training.dart';
+import '../../widgets/activity_tile.dart';
 import '../../widgets/bar_chart.dart';
 import '../../widgets/common.dart';
 import '../../widgets/feed_card.dart';
@@ -29,14 +31,24 @@ enum _AddAction { manual, gpx }
 
 /// Beranda: weekly snapshot, streak and the feed of the athlete's own
 /// activities (there is no social feed: everything stays on the device).
-class HomePage extends StatelessWidget {
+class HomePage extends StatefulWidget {
   const HomePage({super.key});
+
+  @override
+  State<HomePage> createState() => _HomePageState();
+}
+
+class _HomePageState extends State<HomePage> {
+  Sport? _sportFilter;
 
   Future<void> _openShare(BuildContext context, int id) async {
     final controller = context.read<ActivitiesController>();
     final (activity, photos) = await (controller.detail(id), controller.photos(id)).wait;
     if (activity == null || !context.mounted) return;
-    await openPage<void>(context, ActivitySharePage(activity: activity, photos: photos));
+    await openPage<void>(
+      context,
+      ActivitySharePage(activity: activity, photos: photos, achievementsCount: controller.achievementCount(id)),
+    );
   }
 
   Future<void> _openEdit(BuildContext context, int id) async {
@@ -53,7 +65,13 @@ class HomePage extends StatelessWidget {
     final settings = context.watch<SettingsController>().value;
     final trackerActive = context.select<TrackerController, bool>((t) => t.isActive);
     final shell = context.read<ShellController>();
-    final list = controller.activities;
+    final all = controller.activities;
+    final list = _sportFilter == null
+        ? all
+        : [
+            for (final a in all)
+              if (a.sport == _sportFilter) a,
+          ];
 
     final header = <Widget>[
       const FeatureTutorialBanner(topic: TutorialTopic.home),
@@ -61,7 +79,7 @@ class HomePage extends StatelessWidget {
         SectionCard(color: p.errorTint, child: Text(controller.error!)),
         const SizedBox(height: 12),
       ],
-      _WeekSnapshot(activities: list, unit: settings.unit),
+      _WeekSnapshot(activities: all, unit: settings.unit),
       const SizedBox(height: 12),
       if (trackerActive)
         PrimaryButton(
@@ -90,13 +108,29 @@ class HomePage extends StatelessWidget {
             ],
           ),
         ),
-      const SectionTitle('Aktivitasmu'),
-      if (list.isEmpty)
+      SectionTitle(_sportFilter == null ? 'Aktivitasmu' : 'Aktivitasmu (${list.length})'),
+      if (all.isNotEmpty) ...[
+        PillChips<Sport?>(
+          options: const [null, ...Sport.values],
+          selected: _sportFilter,
+          label: (s) => s?.shortLabel ?? 'Semua',
+          onSelected: (s) => setState(() => _sportFilter = s),
+        ),
+        const SizedBox(height: 12),
+      ],
+      if (all.isEmpty)
         EmptyState(
           icon: Icons.directions_run_rounded,
           message: 'Belum ada aktivitas. Rekam sesi pertamamu, tambahkan secara manual, atau impor file GPX.',
           action: 'Tambah manual',
           onAction: () => openPage<void>(context, const ManualEntryPage()),
+        )
+      else if (list.isEmpty)
+        EmptyState(
+          icon: sportIcon(_sportFilter!),
+          message: 'Belum ada aktivitas ${_sportFilter!.label.toLowerCase()}.',
+          action: 'Tampilkan semua',
+          onAction: () => setState(() => _sportFilter = null),
         ),
     ];
 
@@ -139,6 +173,7 @@ class HomePage extends StatelessWidget {
                     athlete: settings.profileName,
                     mapStyle: settings.mapStyle,
                     achievements: controller.achievementCount(a.id!),
+                    effortScore: controller.relativeEffortOf(a).score,
                     cover: controller.coverOf(a.id!),
                     onTap: () => openPage<void>(context, ActivityDetailPage(activityId: a.id!)),
                     onShare: () => _openShare(context, a.id!),

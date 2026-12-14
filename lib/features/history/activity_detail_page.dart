@@ -149,7 +149,8 @@ class _ActivityDetailPageState extends State<ActivityDetailPage> {
   }
 
   Future<void> _share(_Detail d) async {
-    await openPage<void>(context, ActivitySharePage(activity: d.activity, photos: d.photos));
+    final count = d.activity.id == null ? 0 : context.read<ActivitiesController>().achievementCount(d.activity.id!);
+    await openPage<void>(context, ActivitySharePage(activity: d.activity, photos: d.photos, achievementsCount: count));
     if (mounted) _reload();
   }
 
@@ -259,10 +260,23 @@ class _DetailBody extends StatelessWidget {
     final achievements = controller.achievementsOf(a.id!);
     final effort = controller.relativeEffortOf(a);
     final splits = computeSplits(a.points, unitMeters: unit.meters);
-    final zones = computePaceZones(a.points);
+    final thresholdSpeedMps = a.sport.prefersSpeed
+        ? null
+        : (settings.thresholdPaceSecPerKm != null
+              ? 1000.0 / settings.thresholdPaceSecPerKm!
+              : estimateThresholdSpeedMps(controller.activities, sport: a.sport));
+    final zones = computePaceZones(a.points, thresholdSpeedMps: thresholdSpeedMps);
     final timeFormat = DateFormat.Hm(appLocale);
     final hasRoute = a.points.length > 1;
     final speedSamples = hasRoute ? speedProfile(a.points) : const <ChartSample>[];
+    final gapSamples = hasRoute && !a.sport.prefersSpeed ? gapProfile(a.points) : const <ChartSample>[];
+    final paceMaxCap = 1800.0 * (unit.meters / 1000.0);
+    final gapSeconds = hasRoute && !a.sport.prefersSpeed
+        ? gradeAdjustedPaceSeconds(a.points, unitMeters: unit.meters)
+        : null;
+    final maxPaceSeconds = !a.sport.prefersSpeed && a.maxSpeedMps != null && a.maxSpeedMps! > 0
+        ? unit.meters / a.maxSpeedMps!
+        : null;
     final elevationSamples = hasRoute ? elevationProfile(a.points) : const <ChartSample>[];
     final segmentPodiums = [
       for (final e in detail.efforts)
@@ -376,13 +390,27 @@ class _DetailBody extends StatelessWidget {
                       value: formatPace(a.distanceMeters, a.activeSeconds, unit),
                       unit: unit.paceSymbol,
                     ),
+              if (!a.sport.prefersSpeed)
+                MetricTile(
+                  label: 'GAP',
+                  value: formatPaceValue(gapSeconds, maxSeconds: paceMaxCap),
+                  unit: unit.paceSymbol,
+                ),
               MetricTile(label: 'Elevasi naik', value: formatOptional(a.elevationGainMeters), unit: 'm'),
               MetricTile(label: 'Waktu total', value: formatDuration(a.elapsedSeconds)),
-              MetricTile(
-                label: 'Kecepatan maks',
-                value: a.maxSpeedMps == null ? placeholder : (a.maxSpeedMps! * 3600 / unit.meters).toStringAsFixed(1),
-                unit: unit.speedSymbol,
-              ),
+              a.sport.prefersSpeed
+                  ? MetricTile(
+                      label: 'Kecepatan maks',
+                      value: a.maxSpeedMps == null
+                          ? placeholder
+                          : (a.maxSpeedMps! * 3600 / unit.meters).toStringAsFixed(1),
+                      unit: unit.speedSymbol,
+                    )
+                  : MetricTile(
+                      label: 'Pace terbaik',
+                      value: formatPaceValue(maxPaceSeconds, maxSeconds: paceMaxCap),
+                      unit: unit.paceSymbol,
+                    ),
               MetricTile(label: 'Kalori (est.)', value: formatOptional(a.caloriesKcal), unit: 'kcal'),
               MetricTile(label: 'Usaha relatif', value: '${effort.score}${effort.estimated ? '*' : ''}'),
             ],
@@ -416,17 +444,34 @@ class _DetailBody extends StatelessWidget {
           ),
         ],
         if (speedSamples.length > 1) ...[
-          SectionTitle(a.sport.prefersSpeed ? 'Kecepatan' : 'Pace'),
+          SectionTitle(a.sport.prefersSpeed ? 'Kecepatan' : (gapSamples.length > 1 ? 'Pace & GAP' : 'Pace')),
           SectionCard(
-            child: LineChart(
-              series: [ChartSeries(speedSamples, fill: true)],
-              invertY: false,
-              zeroBased: a.sport.prefersSpeed,
-              yLabel: (v) => a.sport.prefersSpeed
-                  ? '${(v * 3600 / unit.meters).toStringAsFixed(0)} ${unit.speedSymbol}'
-                  : formatPaceValue(v <= 0 ? null : unit.meters / v),
-              xLabel: (x) => '${formatDistance(x, unit, decimals: 1)} ${unit.symbol}',
-              semanticLabel: 'Grafik ${a.sport.prefersSpeed ? 'kecepatan' : 'pace'} sepanjang rute',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                LineChart(
+                  series: [
+                    ChartSeries(speedSamples, label: a.sport.prefersSpeed ? null : 'Pace', fill: true),
+                    if (gapSamples.length > 1) ChartSeries(gapSamples, color: p.gps, label: 'GAP (elevasi)'),
+                  ],
+                  invertY: false,
+                  zeroBased: a.sport.prefersSpeed,
+                  yLabel: (v) => a.sport.prefersSpeed
+                      ? '${(v * 3600 / unit.meters).toStringAsFixed(0)} ${unit.speedSymbol}'
+                      : formatPaceValue(v <= 0 ? null : unit.meters / v, maxSeconds: paceMaxCap),
+                  xLabel: (x) => '${formatDistance(x, unit, decimals: 1)} ${unit.symbol}',
+                  semanticLabel: 'Grafik ${a.sport.prefersSpeed ? 'kecepatan' : 'pace dan GAP'} sepanjang rute',
+                ),
+                if (gapSamples.length > 1) ...[
+                  const SizedBox(height: 10),
+                  ChartLegend(
+                    series: [
+                      ChartSeries(speedSamples, label: 'Pace'),
+                      ChartSeries(gapSamples, color: p.gps, label: 'GAP (elevasi)'),
+                    ],
+                  ),
+                ],
+              ],
             ),
           ),
         ],
@@ -450,7 +495,13 @@ class _DetailBody extends StatelessWidget {
         if (zones.isNotEmpty) ...[
           SectionTitle(a.sport.prefersSpeed ? 'Distribusi kecepatan' : 'Distribusi pace'),
           SectionCard(
-            child: _PaceZonesCard(zones: zones, sport: a.sport, unit: unit, palette: p),
+            child: _PaceZonesCard(
+              zones: zones,
+              sport: a.sport,
+              unit: unit,
+              palette: p,
+              thresholdSpeedMps: thresholdSpeedMps,
+            ),
           ),
         ],
         if (a.bestEfforts.isNotEmpty) ...[
@@ -601,6 +652,8 @@ class _SplitList extends StatelessWidget {
     final fastest = (fullSplits.isEmpty ? splits : fullSplits)
         .map((s) => s.paceSeconds)
         .reduce((a, b) => a < b ? a : b);
+    final showGap = !sport.prefersSpeed && splits.any((s) => s.gapSeconds != null);
+    final paceMaxCap = 1800.0 * (unit.meters / 1000.0);
     final header = TextStyle(color: p.muted, fontSize: 11, fontWeight: FontWeight.w600);
     return Column(
       children: [
@@ -609,10 +662,18 @@ class _SplitList extends StatelessWidget {
             SizedBox(width: 28, child: Text(unit.symbol, style: header)),
             Expanded(child: Text(sport.prefersSpeed ? 'Kecepatan' : 'Pace', style: header)),
             SizedBox(
-              width: 56,
+              width: 48,
               child: Text('Elev', textAlign: TextAlign.right, style: header),
             ),
-            const SizedBox(width: 68),
+            if (showGap)
+              SizedBox(
+                width: 52,
+                child: Text('GAP', textAlign: TextAlign.right, style: header),
+              ),
+            SizedBox(
+              width: 62,
+              child: Text(sport.prefersSpeed ? unit.speedSymbol : 'Pace', textAlign: TextAlign.right, style: header),
+            ),
           ],
         ),
         const SizedBox(height: 6),
@@ -657,19 +718,35 @@ class _SplitList extends StatelessWidget {
                   ),
                 ),
                 SizedBox(
-                  width: 56,
+                  width: 48,
                   child: Text(
                     s.elevationDelta == null ? '' : '${s.elevationDelta! >= 0 ? '+' : ''}${s.elevationDelta!.round()}',
                     textAlign: TextAlign.right,
                     style: TextStyle(color: p.muted, fontSize: 12),
                   ),
                 ),
+                if (showGap)
+                  SizedBox(
+                    width: 52,
+                    child: Text(
+                      s.gapSeconds == null ? placeholder : formatPaceValue(s.gapSeconds, maxSeconds: paceMaxCap),
+                      textAlign: TextAlign.right,
+                      style: TextStyle(
+                        color: p.gps,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
                 SizedBox(
-                  width: 68,
+                  width: 62,
                   child: Text(
                     sport.prefersSpeed
                         ? (3600 / s.paceSeconds).toStringAsFixed(1)
-                        : (s.isPartial ? '${formatPaceValue(s.paceSeconds)}*' : formatPaceValue(s.paceSeconds)),
+                        : (s.isPartial
+                              ? '${formatPaceValue(s.paceSeconds, maxSeconds: paceMaxCap)}*'
+                              : formatPaceValue(s.paceSeconds, maxSeconds: paceMaxCap)),
                     textAlign: TextAlign.right,
                     style: TextStyle(
                       color: !s.isPartial && (s.paceSeconds - fastest).abs() < 0.01 ? p.accent : p.text,
@@ -733,17 +810,43 @@ class _QuickActionPill extends StatelessWidget {
 }
 
 class _PaceZonesCard extends StatelessWidget {
-  const _PaceZonesCard({required this.zones, required this.sport, required this.unit, required this.palette});
+  const _PaceZonesCard({
+    required this.zones,
+    required this.sport,
+    required this.unit,
+    required this.palette,
+    this.thresholdSpeedMps,
+  });
 
   final List<PaceZoneBucket> zones;
   final Sport sport;
   final DistanceUnit unit;
   final AppPalette palette;
+  final double? thresholdSpeedMps;
+
+  String _rangeLabel(PaceZoneBucket z, double paceMaxCap) {
+    final min = z.minSpeedMps;
+    final max = z.maxSpeedMps;
+    if (sport.prefersSpeed) {
+      String fmtSpeed(double mps) => (mps * 3600 / unit.meters).toStringAsFixed(1);
+      if (min == null && max != null) return '< ${fmtSpeed(max)} ${unit.speedSymbol}';
+      if (min != null && max == null) return '>= ${fmtSpeed(min)} ${unit.speedSymbol}';
+      if (min != null && max != null) return '${fmtSpeed(min)}–${fmtSpeed(max)}';
+      return '';
+    }
+    String fmtPace(double mps) => formatPaceValue(unit.meters / mps, maxSeconds: paceMaxCap);
+    if (min == null && max != null) return '> ${fmtPace(max)}';
+    if (min != null && max == null) return '<= ${fmtPace(min)}';
+    if (min != null && max != null) return '${fmtPace(max)}–${fmtPace(min)}';
+    return '';
+  }
 
   @override
   Widget build(BuildContext context) {
     final p = palette;
     final peak = zones.map((z) => z.fraction).reduce((a, b) => a > b ? a : b);
+    final zoneSpan = zones.length > 1 ? zones.length - 1 : 1;
+    final paceMaxCap = 1800.0 * (unit.meters / 1000.0);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -753,11 +856,13 @@ class _PaceZonesCard extends StatelessWidget {
             child: Row(
               children: [
                 SizedBox(
-                  width: 84,
+                  width: 112,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text('Z${z.zone} ${z.label}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                      if (_rangeLabel(z, paceMaxCap) case final range when range.isNotEmpty)
+                        Text(range, style: TextStyle(color: p.muted, fontSize: 10.5)),
                     ],
                   ),
                 ),
@@ -776,8 +881,8 @@ class _PaceZonesCard extends StatelessWidget {
                             width: c.maxWidth * (peak <= 0 ? 0 : (z.fraction / peak).clamp(0.08, 1.0)),
                             decoration: BoxDecoration(
                               color: p.isDark
-                                  ? paceColorForRatio((z.zone - 1) / 4)
-                                  : Color.lerp(p.error, p.accent, (z.zone - 1) / 4),
+                                  ? paceColorForRatio((z.zone - 1) / zoneSpan)
+                                  : Color.lerp(p.error, p.accent, (z.zone - 1) / zoneSpan),
                               borderRadius: BorderRadius.circular(5),
                             ),
                           ),
@@ -785,9 +890,9 @@ class _PaceZonesCard extends StatelessWidget {
                     ),
                   ),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 8),
                 SizedBox(
-                  width: 44,
+                  width: 38,
                   child: Text(
                     '${(z.fraction * 100).round()}%',
                     textAlign: TextAlign.right,
@@ -799,7 +904,7 @@ class _PaceZonesCard extends StatelessWidget {
                   ),
                 ),
                 SizedBox(
-                  width: 52,
+                  width: 48,
                   child: Text(
                     formatDuration(z.seconds),
                     textAlign: TextAlign.right,
@@ -814,7 +919,9 @@ class _PaceZonesCard extends StatelessWidget {
             ),
           ),
         Footnote(
-          'Berdasarkan kecepatan bergerak GPS relatif terhadap median ${sport.prefersSpeed ? 'kecepatan' : 'pace'} sesi ini (${unit.symbol}).',
+          thresholdSpeedMps != null && !sport.prefersSpeed
+              ? 'Zona pace 6-tingkat terkalibrasi ke pace ambang ${formatPaceValue(unit.meters / thresholdSpeedMps!, maxSeconds: paceMaxCap)} ${unit.paceSymbol} (ubah di Pengaturan).'
+              : 'Berdasarkan kecepatan bergerak GPS terhadap ambang ${sport.prefersSpeed ? 'kecepatan' : 'pace'} (${unit.symbol}).',
         ),
       ],
     );

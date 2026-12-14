@@ -359,7 +359,7 @@ class _SetupViewState extends State<_SetupView> with WidgetsBindingObserver {
                               icon: Icons.speed_rounded,
                               label: tracker.paceTarget == null
                                   ? 'Target pace'
-                                  : 'Pacer ${formatPaceValue(tracker.paceTarget!.secondsPerUnit)}',
+                                  : 'Pacer ${formatPaceValue(tracker.paceTarget!.secondsPerUnit, maxSeconds: 1800.0 * (unit.meters / 1000.0))}',
                               active: tracker.paceTarget != null,
                               onTap: tracker.busy
                                   ? null
@@ -489,7 +489,7 @@ class _LiveViewState extends State<_LiveView> {
       activeSeconds: seconds,
       weightKg: settings.weightKg,
     );
-    final current = paused || t.autoPaused ? null : currentSpeed(t.points);
+    final current = paused || t.autoPaused ? null : currentSpeed(t.points, windowSeconds: 15);
     final pacer = t.paceTarget;
     final pacerStatus = t.pacerStatus;
     final interval = t.intervalProgress;
@@ -512,7 +512,9 @@ class _LiveViewState extends State<_LiveView> {
           )
         : (
             'Pace saat ini',
-            current == null || current < 0.3 ? placeholder : formatPaceValue(unit.meters / current),
+            current == null || current < 0.3
+                ? placeholder
+                : formatLivePaceValue(unit.meters / current, unitMeters: unit.meters),
             unit.paceSymbol,
           );
     final (avgLabel, avgVal, avgUnit) = t.sport.prefersSpeed
@@ -919,7 +921,7 @@ class _PacerCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Virtual Pacer · ${formatPaceValue(target.secondsPerUnit)} ${unit.paceSymbol}',
+                  'Virtual Pacer · ${formatPaceValue(target.secondsPerUnit, maxSeconds: 1800.0 * (unit.meters / 1000.0))} ${unit.paceSymbol}',
                   style: TextStyle(color: p.muted, fontSize: 12),
                 ),
                 const SizedBox(height: 2),

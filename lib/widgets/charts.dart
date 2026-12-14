@@ -183,7 +183,9 @@ class ChartLegend extends StatelessWidget {
                   decoration: BoxDecoration(color: s.color ?? p.chartAccent, borderRadius: BorderRadius.circular(3)),
                 ),
                 const SizedBox(width: 6),
-                Text(s.label!, style: TextStyle(color: p.muted, fontSize: 12)),
+                Flexible(
+                  child: Text(s.label!, style: TextStyle(color: p.muted, fontSize: 12)),
+                ),
               ],
             ),
       ],

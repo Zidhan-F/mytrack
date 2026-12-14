@@ -109,7 +109,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     mapGuide: Color(0x8CF5F5F5),
     mapEndMarker: AppColors.text,
     mapEndMarkerInner: AppColors.brandDark,
-    overlayBackdrop: Color(0xF0121212),
+    overlayBackdrop: Color(0xFF121212),
     checkerLight: Color(0xFF2B2D30),
     checkerDark: Color(0xFF1F2124),
   );
@@ -138,7 +138,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     mapGuide: Color(0xA6121212),
     mapEndMarker: AppColors.brandDark,
     mapEndMarkerInner: Color(0xFFFFFFFF),
-    overlayBackdrop: Color(0xF2F4F5F2),
+    overlayBackdrop: Color(0xFFF4F5F2),
     checkerLight: Color(0xFFE8EBE4),
     checkerDark: Color(0xFFD6DBD0),
   );

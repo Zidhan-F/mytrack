@@ -13,22 +13,23 @@ import '../domain/services/pace_coloring.dart';
 const _indonesiaCenter = LatLng(-2.5, 118.0);
 const _userAgentPackageName = 'com.zidhan.mytrack';
 
-/// Hue-preserving dark-mode color matrix (invert + 180° hue rotation, scaled)
-/// so standard OpenStreetMap tiles render in dark charcoal land, deep blue
-/// water, dark green parks, and crisp light labels matching MY TRACK's theme.
-const _darkOsmMatrix = <double>[
-  0.5281, -1.3156, -0.1325, 0, 244.8, //
-  -0.3919, -0.3956, -0.1325, 0, 244.8,
-  -0.3919, -1.3156, 0.7875, 0, 244.8,
+/// Desaturated, hue-preserving charcoal dark-mode matrix tuned for Esri World
+/// Street Map: renders deep charcoal land (#202123), muted slate-blue water
+/// (#2F4353), subtle dark sage parks (#2A3522), and crisp light street labels
+/// (#B9BDC7) matching MY TRACK's dark theme without garish inversion artifacts.
+const _darkStreetMatrix = <double>[
+  0.0962, -0.8325, -0.0837, 0, 227.1, //
+  -0.2512, -0.4940, -0.0848, 0, 231.65,
+  -0.2603, -0.8731, 0.2734, 0, 243.3,
   0, 0, 0, 1, 0,
 ];
 
-/// Free raster tile source configuration for OpenStreetMap-based styles.
+/// Free raster tile source configuration for non-Google map styles.
 class OsmTileSpec {
   const OsmTileSpec({
     required this.urlTemplate,
     this.subdomains = const [],
-    this.maxNativeZoom = 19,
+    this.maxNativeZoom = 18,
     this.supportsRetina = false,
     this.darkFilter = false,
   });
@@ -40,12 +41,13 @@ class OsmTileSpec {
   final bool darkFilter;
 }
 
-/// Maps each [MapStyle] to one or more free tile layers (no API key required).
+/// Maps each [MapStyle] to one or more free Esri ArcGIS tile layers (no API key
+/// required) with crisp street, topographic, satellite, and hybrid cartography.
 List<OsmTileSpec> osmTileLayersFor(MapStyle style, {Brightness brightness = Brightness.dark}) => switch (style) {
   MapStyle.normal => [
     OsmTileSpec(
-      urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-      maxNativeZoom: 19,
+      urlTemplate: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+      maxNativeZoom: 18,
       darkFilter: brightness == Brightness.dark,
     ),
   ],
@@ -56,7 +58,10 @@ List<OsmTileSpec> osmTileLayersFor(MapStyle style, {Brightness brightness = Brig
     ),
   ],
   MapStyle.terrain => const [
-    OsmTileSpec(urlTemplate: 'https://tile.opentopomap.org/{z}/{x}/{y}.png', maxNativeZoom: 17),
+    OsmTileSpec(
+      urlTemplate: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
+      maxNativeZoom: 18,
+    ),
   ],
   MapStyle.hybrid => const [
     OsmTileSpec(
@@ -75,9 +80,9 @@ List<OsmTileSpec> osmTileLayersFor(MapStyle style, {Brightness brightness = Brig
 };
 
 String osmAttributionFor(MapStyle style) => switch (style) {
-  MapStyle.normal => '© OpenStreetMap contributors',
-  MapStyle.satellite => '© Esri',
-  MapStyle.terrain => '© OpenTopoMap · OSM',
+  MapStyle.normal => '© Esri · Street Map',
+  MapStyle.satellite => '© Esri · World Imagery',
+  MapStyle.terrain => '© Esri · Topo Map',
   MapStyle.hybrid => '© Esri · World Imagery',
 };
 
@@ -90,7 +95,7 @@ LatLngBounds? _osmBounds(Iterable<(double, double)> coordinates) {
 List<Widget> _buildTileLayers(BuildContext context, MapStyle style, Brightness brightness, TileProvider? tileProvider) {
   final specs = osmTileLayersFor(style, brightness: brightness);
   final retina = RetinaMode.isHighDensity(context);
-  final effectiveProvider = tileProvider ?? DiskCachedTileProvider();
+  final effectiveProvider = tileProvider ?? DiskCachedTileProvider.shared;
   return [
     for (var i = 0; i < specs.length; i++)
       TileLayer(
@@ -99,11 +104,15 @@ List<Widget> _buildTileLayers(BuildContext context, MapStyle style, Brightness b
         subdomains: specs[i].subdomains,
         maxNativeZoom: specs[i].maxNativeZoom,
         retinaMode: specs[i].supportsRetina && retina,
+        panBuffer: 1,
+        keepBuffer: 2,
+        tileDisplay: const TileDisplay.fadeIn(duration: Duration(milliseconds: 160)),
+        evictErrorTileStrategy: EvictErrorTileStrategy.notVisibleRespectMargin,
         userAgentPackageName: _userAgentPackageName,
         tileProvider: effectiveProvider,
         tileBuilder: specs[i].darkFilter
             ? (context, tileWidget, tile) =>
-                  ColorFiltered(colorFilter: const ColorFilter.matrix(_darkOsmMatrix), child: tileWidget)
+                  ColorFiltered(colorFilter: const ColorFilter.matrix(_darkStreetMatrix), child: tileWidget)
             : null,
       ),
   ];
@@ -132,6 +141,7 @@ Widget _dotMarker({required Color fill, required Color inner, double size = 16})
     color: fill,
     shape: BoxShape.circle,
     border: Border.all(color: Colors.black54, width: 1.5),
+    boxShadow: const [BoxShadow(color: Colors.black38, blurRadius: 4, offset: Offset(0, 1.5))],
   ),
   child: Center(
     child: Container(
@@ -143,17 +153,18 @@ Widget _dotMarker({required Color fill, required Color inner, double size = 16})
 );
 
 Widget _gpsMarker(AppPalette p) => Container(
-  width: 32,
-  height: 32,
-  decoration: BoxDecoration(color: p.gps.withValues(alpha: 0.25), shape: BoxShape.circle),
+  width: 34,
+  height: 34,
+  decoration: BoxDecoration(color: p.gps.withValues(alpha: 0.24), shape: BoxShape.circle),
   child: Center(
     child: Container(
-      width: 14,
-      height: 14,
+      width: 15,
+      height: 15,
       decoration: BoxDecoration(
         color: p.gps,
         shape: BoxShape.circle,
         border: Border.all(color: Colors.white, width: 2.5),
+        boxShadow: const [BoxShadow(color: Colors.black38, blurRadius: 4, offset: Offset(0, 1))],
       ),
     ),
   ),
@@ -265,7 +276,7 @@ class _OsmRouteMapState extends State<OsmRouteMap> {
             points: [for (final pt in slice.points) LatLng(pt.latitude, pt.longitude)],
             color: paceColorForRatio(slice.speedRatio),
             strokeWidth: 4.8,
-            borderStrokeWidth: 2.2,
+            borderStrokeWidth: 2.6,
             borderColor: AppColors.brandDark,
           ),
         );
@@ -277,8 +288,8 @@ class _OsmRouteMapState extends State<OsmRouteMap> {
           Polyline(
             points: [for (final pt in segment) LatLng(pt.latitude, pt.longitude)],
             color: AppColors.lime,
-            strokeWidth: 4.5,
-            borderStrokeWidth: 2.5,
+            strokeWidth: 4.6,
+            borderStrokeWidth: 2.8,
             borderColor: AppColors.brandDark,
           ),
         );
@@ -322,7 +333,7 @@ class _OsmRouteMapState extends State<OsmRouteMap> {
     }
     final c = widget.current;
     if (widget.follow && c != null) {
-      markers.add(Marker(point: LatLng(c.latitude, c.longitude), width: 32, height: 32, child: _gpsMarker(p)));
+      markers.add(Marker(point: LatLng(c.latitude, c.longitude), width: 34, height: 34, child: _gpsMarker(p)));
     }
     return markers;
   }
@@ -439,8 +450,8 @@ class _OsmLinesMapState extends State<OsmLinesMap> {
         Polyline(
           points: [for (final pt in l) LatLng(pt.latitude, pt.longitude)],
           color: widget.heat ? heatColor : AppColors.lime,
-          strokeWidth: widget.heat ? 3.5 : 4.5,
-          borderStrokeWidth: widget.heat ? 0 : 2.5,
+          strokeWidth: widget.heat ? 3.5 : 4.6,
+          borderStrokeWidth: widget.heat ? 0 : 2.8,
           borderColor: AppColors.brandDark,
         ),
     ];

@@ -13,7 +13,7 @@ enum MapBackend {
 
   String get label => switch (this) {
     MapBackend.google => 'Google Maps',
-    MapBackend.openStreetMap => 'OpenStreetMap',
+    MapBackend.openStreetMap => 'Esri Maps',
     MapBackend.preview => 'Pratinjau rute',
   };
 }

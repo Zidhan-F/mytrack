@@ -164,6 +164,8 @@ class DiskCachedTileProvider extends TileProvider {
     : _store = store ?? TileCacheStore.shared,
       _httpClient = httpClient ?? _sharedClient;
 
+  static final DiskCachedTileProvider shared = DiskCachedTileProvider();
+
   static final HttpClient _sharedClient = HttpClient()..connectionTimeout = const Duration(seconds: 12);
 
   final TileCacheStore _store;

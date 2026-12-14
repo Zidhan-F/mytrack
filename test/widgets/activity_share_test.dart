@@ -124,6 +124,7 @@ void main() {
                         showRoute: true,
                         showSplits: true,
                         athleteName: 'Zidhan',
+                        achievementsCount: 2,
                       ),
                     ),
                   ),
@@ -136,6 +137,7 @@ void main() {
           expect(find.text('JARAK'), findsOneWidget);
           expect(find.text('PACE'), findsOneWidget);
           expect(find.text('WAKTU'), findsOneWidget);
+          expect(find.text('2'), findsOneWidget);
           expect(tester.takeException(), isNull, reason: 'No overflow for $style / $aspect');
         }
       }

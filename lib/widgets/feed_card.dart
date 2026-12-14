@@ -22,6 +22,7 @@ class ActivityFeedCard extends StatelessWidget {
     required this.onTap,
     this.mapStyle = MapStyle.normal,
     this.achievements = 0,
+    this.effortScore,
     this.cover,
     this.onShare,
     this.onEdit,
@@ -33,6 +34,7 @@ class ActivityFeedCard extends StatelessWidget {
   final VoidCallback onTap;
   final MapStyle mapStyle;
   final int achievements;
+  final int? effortScore;
   final String? cover;
   final VoidCallback? onShare;
   final VoidCallback? onEdit;
@@ -166,43 +168,25 @@ class ActivityFeedCard extends StatelessWidget {
                   ],
                 ),
               ),
-            if (a.summary.length > 1 || cover != null)
-              SizedBox(
-                height: 190,
-                width: double.infinity,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    if (a.summary.length > 1)
-                      LinesMap(lines: [a.summary], style: mapStyle, interactive: false, height: 190, borderRadius: 0)
-                    else
-                      _Photo(cover!, radius: 0),
-                    if (a.summary.length > 1 && cover != null)
-                      Positioned(
-                        right: 10,
-                        bottom: 10,
-                        width: 72,
-                        height: 72,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            border: Border.all(color: p.surface, width: 2.5),
-                            borderRadius: BorderRadius.circular(10),
-                            boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 8)],
-                          ),
-                          child: _Photo(cover!, radius: 8),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            if (achievements > 0)
+            if (achievements > 0 || effortScore != null)
               Padding(
-                padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
+                padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
                 child: Row(
                   children: [
-                    Icon(Icons.emoji_events_rounded, size: 17, color: medalColor(1)),
-                    const SizedBox(width: 6),
-                    Text('$achievements pencapaian', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                    if (achievements > 0) ...[
+                      Icon(Icons.emoji_events_rounded, size: 17, color: medalColor(1)),
+                      const SizedBox(width: 6),
+                      Text(
+                        '$achievements pencapaian',
+                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                      ),
+                    ],
+                    const Spacer(),
+                    if (effortScore != null)
+                      Text(
+                        'Usaha $effortScore',
+                        style: TextStyle(color: p.muted, fontSize: 12, fontWeight: FontWeight.w600),
+                      ),
                   ],
                 ),
               ),

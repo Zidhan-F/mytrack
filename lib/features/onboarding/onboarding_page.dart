@@ -42,7 +42,7 @@ const _slides = <_OnboardingSlideData>[
       (
         icon: Icons.map_outlined,
         title: 'Peta gratis + cache offline',
-        detail: 'OpenStreetMap siap pakai tanpa API key dan otomatis disimpan agar bisa dilihat saat offline.',
+        detail: 'Peta Esri Street, Topo & Satelit siap pakai tanpa API key dan otomatis disimpan agar bisa dilihat saat offline.',
       ),
       (
         icon: Icons.palette_outlined,

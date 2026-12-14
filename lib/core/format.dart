@@ -28,17 +28,26 @@ String formatDurationShort(int seconds) {
   return '${h}j ${m.toString().padLeft(2, '0')}m';
 }
 
-/// Pace as `m:ss` per unit, or [placeholder].
-String formatPaceValue(double? secondsPerUnit) {
+/// Pace as `m:ss` per unit, or [placeholder] when slower than [maxSeconds].
+String formatPaceValue(double? secondsPerUnit, {double maxSeconds = 1800}) {
   if (secondsPerUnit == null || !secondsPerUnit.isFinite || secondsPerUnit <= 0) return placeholder;
-  // Slower than 99:59 per unit is not a meaningful pace.
-  if (secondsPerUnit >= 6000) return placeholder;
+  if (secondsPerUnit > maxSeconds) return placeholder;
   final total = secondsPerUnit.round();
   return '${total ~/ 60}:${(total % 60).toString().padLeft(2, '0')}';
 }
 
+/// Live recording pace rounded to the nearest 5 seconds like Strava, reducing
+/// second-to-second GPS flicker while running.
+String formatLivePaceValue(double? secondsPerUnit, {double unitMeters = 1000}) {
+  if (secondsPerUnit == null || !secondsPerUnit.isFinite || secondsPerUnit <= 0) return placeholder;
+  final maxSec = 1800.0 * (unitMeters / 1000.0);
+  if (secondsPerUnit > maxSec) return placeholder;
+  final rounded = ((secondsPerUnit / 5).round() * 5).clamp(5, maxSec.round());
+  return '${rounded ~/ 60}:${(rounded % 60).toString().padLeft(2, '0')}';
+}
+
 String formatPace(double meters, int seconds, DistanceUnit unit) =>
-    formatPaceValue(paceSeconds(meters, seconds, unitMeters: unit.meters));
+    formatPaceValue(paceSeconds(meters, seconds, unitMeters: unit.meters), maxSeconds: 1800.0 * (unit.meters / 1000.0));
 
 String formatSpeed(double meters, int seconds, DistanceUnit unit) {
   final v = speedPerHour(meters, seconds, unitMeters: unit.meters);

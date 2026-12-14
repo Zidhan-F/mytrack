@@ -47,6 +47,7 @@ class ActivitySharePage extends StatefulWidget {
     super.key,
     required this.activity,
     this.photos = const [],
+    this.achievementsCount = 0,
     this.onShareImage = FileTransfer.shareBytes,
     this.onShareText = FileTransfer.sharePlainText,
     this.onSaveToGallery = LocalDeviceStorage.saveImageToGallery,
@@ -54,6 +55,7 @@ class ActivitySharePage extends StatefulWidget {
 
   final Activity activity;
   final List<ActivityPhoto> photos;
+  final int achievementsCount;
   final ShareImageCallback onShareImage;
   final ShareTextCallback onShareText;
   final SaveGalleryCallback onSaveToGallery;
@@ -221,6 +223,7 @@ class _ActivitySharePageState extends State<ActivitySharePage> {
       colorByPace: _colorByPace,
       accent: _accent,
       athleteName: settings.displayName.trim().isEmpty ? null : settings.profileName,
+      achievementsCount: widget.achievementsCount,
     );
 
     final availableStyles = [

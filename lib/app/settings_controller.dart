@@ -68,6 +68,13 @@ class SettingsController extends ChangeNotifier {
   Future<void> setAudioCues(bool enabled) => update(_value.copyWith(audioCues: enabled));
   Future<void> setPrivacyMeters(int meters) => update(_value.copyWith(privacyMeters: meters));
   Future<void> setCountdownEnabled(bool enabled) => update(_value.copyWith(countdownEnabled: enabled));
+  Future<void> setThresholdPace(int? secondsPerKm) {
+    if (secondsPerKm != null && !AppSettings.isValidThresholdPace(secondsPerKm)) {
+      throw ArgumentError.value(secondsPerKm, 'secondsPerKm');
+    }
+    return update(_value.copyWith(thresholdPaceSecPerKm: secondsPerKm, clearThresholdPace: secondsPerKm == null));
+  }
+
   Future<void> recordBackup([DateTime? at]) => update(_value.copyWith(lastBackupAt: at ?? DateTime.now()));
   Future<void> setDisplayName(String name) => update(_value.copyWith(displayName: name.trim()));
 

@@ -26,6 +26,7 @@ class SplitTime {
     required this.isPartial,
     required this.unitMeters,
     this.elevationDelta,
+    this.gapSeconds,
   });
 
   /// 1-based split number.
@@ -40,8 +41,20 @@ class SplitTime {
   /// Smoothed altitude change over the split (m), `null` without altitude.
   final double? elevationDelta;
 
+  /// Grade Adjusted Pace (Minetti 2002 slope-compensated pace, s/unit), `null` without altitude.
+  final double? gapSeconds;
+
   /// Pace normalised to one full unit, so partial splits compare fairly.
   double get paceSeconds => seconds / (distanceMeters / unitMeters);
+}
+
+/// Minetti et al. gradient factor converting actual speed on fractional [grade]
+/// (`rise / run`) into equivalent flat-ground running speed multiplier.
+double gapMultiplierForGrade(double grade) {
+  final g = grade.clamp(-0.45, 0.45);
+  final cost =
+      (155.4 * math.pow(g, 5) - 30.4 * math.pow(g, 4) - 43.3 * math.pow(g, 3) + 46.3 * math.pow(g, 2) + 19.5 * g + 3.6);
+  return (cost / 3.6).clamp(0.65, 3.2);
 }
 
 /// Splits per [unitMeters] using active time, interpolated at each boundary.
@@ -55,6 +68,11 @@ List<SplitTime> computeSplits(List<TrackPoint> points, {double unitMeters = 1000
   var lastMarkAlt = alt?.first;
 
   double? altAt(int i, double fraction) => alt == null ? null : alt[i - 1] + (alt[i] - alt[i - 1]) * fraction;
+  double? splitGap(double rawPace, double? elevDelta, double distMeters) {
+    if (elevDelta == null || distMeters < 10) return null;
+    final grade = (elevDelta / distMeters).clamp(-0.45, 0.45);
+    return rawPace / gapMultiplierForGrade(grade);
+  }
 
   for (var i = 1; i < points.length; i++) {
     while (cum[i] >= nextMark) {
@@ -63,14 +81,18 @@ List<SplitTime> computeSplits(List<TrackPoint> points, {double unitMeters = 1000
       final fraction = d1 > d0 ? (nextMark - d0) / (d1 - d0) : 1.0;
       final markTime = t0 + (t1 - t0) * fraction;
       final markAlt = altAt(i, fraction);
+      final secs = math.max(0, (markTime - lastMarkTime).round());
+      final elev = markAlt == null || lastMarkAlt == null ? null : markAlt - lastMarkAlt;
+      final rawPace = secs.toDouble();
       splits.add(
         SplitTime(
           index: splits.length + 1,
           distanceMeters: unitMeters,
-          seconds: math.max(0, (markTime - lastMarkTime).round()),
+          seconds: secs,
           isPartial: false,
           unitMeters: unitMeters,
-          elevationDelta: markAlt == null || lastMarkAlt == null ? null : markAlt - lastMarkAlt,
+          elevationDelta: elev,
+          gapSeconds: splitGap(rawPace, elev, unitMeters),
         ),
       );
       lastMarkTime = markTime;
@@ -82,6 +104,8 @@ List<SplitTime> computeSplits(List<TrackPoint> points, {double unitMeters = 1000
   final remaining = cum.last - (nextMark - unitMeters);
   final remainingSeconds = (points.last.elapsedSeconds - lastMarkTime).round();
   if (remaining >= unitMeters * 0.05 && remainingSeconds > 0) {
+    final elev = alt == null || lastMarkAlt == null ? null : alt.last - lastMarkAlt;
+    final rawPace = remainingSeconds / (remaining / unitMeters);
     splits.add(
       SplitTime(
         index: splits.length + 1,
@@ -89,7 +113,8 @@ List<SplitTime> computeSplits(List<TrackPoint> points, {double unitMeters = 1000
         seconds: remainingSeconds,
         isPartial: true,
         unitMeters: unitMeters,
-        elevationDelta: alt == null || lastMarkAlt == null ? null : alt.last - lastMarkAlt,
+        elevationDelta: elev,
+        gapSeconds: splitGap(rawPace, elev, remaining),
       ),
     );
   }

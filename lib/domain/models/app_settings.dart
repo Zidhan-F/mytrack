@@ -61,6 +61,7 @@ class AppSettings {
     this.audioCues = true,
     this.privacyMeters = 200,
     this.countdownEnabled = true,
+    this.thresholdPaceSecPerKm,
     this.lastBackupAt,
   });
 
@@ -68,6 +69,8 @@ class AppSettings {
   static const maxGoalKm = 1000.0;
   static const minWeightKg = 20.0;
   static const maxWeightKg = 300.0;
+  static const minThresholdPaceSec = 150; // 2:30 /km
+  static const maxThresholdPaceSec = 720; // 12:00 /km
 
   /// Choices for hiding the start and end of exported routes.
   static const privacyChoices = [0, 200, 500, 1000];
@@ -95,6 +98,9 @@ class AppSettings {
   /// Optional 3-2-1 countdown before recording begins.
   final bool countdownEnabled;
 
+  /// Optional personal threshold running pace (seconds/km) for Strava-style Z1-Z6 zones.
+  final int? thresholdPaceSecPerKm;
+
   /// Last time the user exported or saved a local JSON backup.
   final DateTime? lastBackupAt;
 
@@ -112,6 +118,8 @@ class AppSettings {
     bool? audioCues,
     int? privacyMeters,
     bool? countdownEnabled,
+    int? thresholdPaceSecPerKm,
+    bool clearThresholdPace = false,
     DateTime? lastBackupAt,
     bool clearLastBackup = false,
   }) => AppSettings(
@@ -125,9 +133,11 @@ class AppSettings {
     audioCues: audioCues ?? this.audioCues,
     privacyMeters: privacyMeters ?? this.privacyMeters,
     countdownEnabled: countdownEnabled ?? this.countdownEnabled,
+    thresholdPaceSecPerKm: clearThresholdPace ? null : (thresholdPaceSecPerKm ?? this.thresholdPaceSecPerKm),
     lastBackupAt: clearLastBackup ? null : (lastBackupAt ?? this.lastBackupAt),
   );
 
   static bool isValidGoal(double km) => km.isFinite && km >= minGoalKm && km <= maxGoalKm;
   static bool isValidWeight(double kg) => kg.isFinite && kg >= minWeightKg && kg <= maxWeightKg;
+  static bool isValidThresholdPace(int secPerKm) => secPerKm >= minThresholdPaceSec && secPerKm <= maxThresholdPaceSec;
 }

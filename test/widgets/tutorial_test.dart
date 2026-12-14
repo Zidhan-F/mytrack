@@ -213,13 +213,12 @@ void main() {
       await settle(tester);
 
       final hubTile = find.text('Panduan & tutorial');
-      await tester.scrollUntilVisible(
-        hubTile,
-        200,
-        scrollable: find
-            .byWidgetPredicate((w) => w is Scrollable && axisDirectionToAxis(w.axisDirection) == Axis.vertical)
-            .last,
-      );
+      final list = find
+          .byWidgetPredicate((w) => w is Scrollable && axisDirectionToAxis(w.axisDirection) == Axis.vertical)
+          .last;
+      await tester.scrollUntilVisible(hubTile, 200, scrollable: list);
+      await tester.drag(list, const Offset(0, -140));
+      await tester.pumpAndSettle();
       await tester.tap(hubTile);
       await settle(tester);
 

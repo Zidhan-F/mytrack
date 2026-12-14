@@ -9,6 +9,7 @@ import '../core/theme.dart';
 import '../domain/models/activity.dart';
 import '../domain/models/app_settings.dart';
 import '../domain/models/track_point.dart';
+import '../domain/services/analysis.dart';
 import '../domain/services/geo.dart';
 import '../domain/services/metrics.dart';
 import '../domain/services/pace_coloring.dart';
@@ -18,6 +19,7 @@ import 'route_map.dart';
 /// Visual template for the shareable activity card.
 enum ShareCardStyle {
   dark('Kartu Gelap'),
+  light('Kartu Terang'),
   map('Peta'),
   photo('Foto'),
   transparent('Transparan');
@@ -67,6 +69,7 @@ class ActivityShareCard extends StatelessWidget {
     this.colorByPace = false,
     this.accent = ShareAccent.lime,
     this.athleteName,
+    this.achievementsCount = 0,
   });
 
   final Activity activity;
@@ -83,25 +86,43 @@ class ActivityShareCard extends StatelessWidget {
   final bool colorByPace;
   final ShareAccent accent;
   final String? athleteName;
+  final int achievementsCount;
 
   @override
   Widget build(BuildContext context) {
     final isTransparent = style == ShareCardStyle.transparent;
+    final isLight = style == ShareCardStyle.light;
     final hasRoute = showRoute && routePoints.length > 1;
     final hasPhoto = style == ShareCardStyle.photo && photoPath != null && photoPath!.isNotEmpty;
     final splits = activity.points.length > 1
         ? computeSplits(activity.points, unitMeters: unit.meters)
         : const <SplitTime>[];
     final fastestSplit = _fastestFullSplit(splits);
+    final gapSeconds = !activity.sport.prefersSpeed && activity.points.length > 1
+        ? gradeAdjustedPaceSeconds(activity.points, unitMeters: unit.meters)
+        : null;
     final paceStat = activityPaceStat(activity, unit);
     final isStory = aspect == ShareCardAspect.story;
+    final effectiveAccent = isLight
+        ? switch (accent) {
+            ShareAccent.lime => const Color(0xFF4B6E00),
+            ShareAccent.white => AppColors.brandDark,
+            ShareAccent.orange => const Color(0xFFD9531E),
+          }
+        : accent.color;
 
     final cardContent = Padding(
       padding: EdgeInsets.fromLTRB(20, isStory ? 26 : 20, 20, isStory ? 28 : 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _Header(activity: activity, isTransparent: isTransparent, accent: accent.color),
+          _Header(
+            activity: activity,
+            isTransparent: isTransparent,
+            isLight: isLight,
+            accent: effectiveAccent,
+            achievementsCount: achievementsCount,
+          ),
           Expanded(
             child: hasRoute && style != ShareCardStyle.map
                 ? Padding(
@@ -110,9 +131,10 @@ class ActivityShareCard extends StatelessWidget {
                       size: Size.infinite,
                       painter: _ShareTrackPainter(
                         points: routePoints,
-                        strokeColor: accent.color,
+                        strokeColor: effectiveAccent,
                         colorByPace: colorByPace,
                         withShadow: isTransparent || hasPhoto,
+                        isLight: isLight,
                       ),
                     ),
                   )
@@ -122,11 +144,13 @@ class ActivityShareCard extends StatelessWidget {
             activity: activity,
             unit: unit,
             paceStat: paceStat,
+            gapSeconds: gapSeconds,
             fastestSplit: fastestSplit,
             splits: showSplits ? splits : const [],
             athleteName: athleteName,
-            accent: accent.color,
+            accent: effectiveAccent,
             isTransparent: isTransparent,
+            isLight: isLight,
             isPhotoOrMap: hasPhoto || style == ShareCardStyle.map,
           ),
         ],
@@ -153,8 +177,10 @@ class ActivityShareCard extends StatelessWidget {
               )
             else if (hasPhoto)
               _PhotoBackground(path: photoPath!)
+            else if (isLight)
+              _LightBackground(accent: effectiveAccent)
             else
-              _DarkBackground(accent: accent.color),
+              _DarkBackground(accent: effectiveAccent),
             if (style == ShareCardStyle.map || hasPhoto) const _ReadabilityScrim(),
             cardContent,
           ],
@@ -171,6 +197,34 @@ class ActivityShareCard extends StatelessWidget {
     }
     return best;
   }
+}
+
+class _LightBackground extends StatelessWidget {
+  const _LightBackground({this.accent = const Color(0xFF4B6E00)});
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      gradient: const LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [Color(0xFFF9FAF7), Color(0xFFECEFE8)],
+      ),
+      border: Border.all(color: const Color(0xFFDADFD3), width: 1),
+      borderRadius: BorderRadius.circular(20),
+    ),
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(20),
+        gradient: RadialGradient(
+          center: const Alignment(0.85, -0.8),
+          radius: 0.9,
+          colors: [accent.withValues(alpha: 0.08), Colors.transparent],
+        ),
+      ),
+    ),
+  );
 }
 
 class _DarkBackground extends StatelessWidget {
@@ -252,14 +306,24 @@ class _ReadabilityScrim extends StatelessWidget {
 }
 
 class _Header extends StatelessWidget {
-  const _Header({required this.activity, required this.isTransparent, required this.accent});
+  const _Header({
+    required this.activity,
+    required this.isTransparent,
+    required this.isLight,
+    required this.accent,
+    this.achievementsCount = 0,
+  });
   final Activity activity;
   final bool isTransparent;
+  final bool isLight;
   final Color accent;
+  final int achievementsCount;
 
   @override
   Widget build(BuildContext context) {
     final shadows = isTransparent ? _textShadows : null;
+    final fg = isLight ? AppColors.brandDark : Colors.white;
+    final mutedFg = isLight ? const Color(0xFF5B6068) : Colors.white.withValues(alpha: 0.8);
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
@@ -285,9 +349,9 @@ class _Header extends StatelessWidget {
                         text: 'MY ',
                         style: TextStyle(color: accent),
                       ),
-                      const TextSpan(
+                      TextSpan(
                         text: 'TRACK',
-                        style: TextStyle(color: Colors.white),
+                        style: TextStyle(color: fg),
                       ),
                     ],
                   ),
@@ -296,7 +360,9 @@ class _Header extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                   decoration: BoxDecoration(
-                    color: isTransparent ? Colors.black.withValues(alpha: 0.45) : accent.withValues(alpha: 0.14),
+                    color: isTransparent
+                        ? Colors.black.withValues(alpha: 0.45)
+                        : accent.withValues(alpha: isLight ? 0.12 : 0.14),
                     borderRadius: BorderRadius.circular(999),
                   ),
                   child: Row(
@@ -311,6 +377,33 @@ class _Header extends StatelessWidget {
                     ],
                   ),
                 ),
+                if (achievementsCount > 0) ...[
+                  const SizedBox(width: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: isTransparent
+                          ? Colors.black.withValues(alpha: 0.45)
+                          : const Color(0xFFF5A623).withValues(alpha: isLight ? 0.18 : 0.2),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.emoji_events_rounded, size: 11, color: Color(0xFFF5A623)),
+                        const SizedBox(width: 3),
+                        Text(
+                          '$achievementsCount',
+                          style: TextStyle(
+                            color: isLight ? const Color(0xFF9A5B00) : const Color(0xFFFFD57A),
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -323,12 +416,7 @@ class _Header extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.right,
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.8),
-              fontSize: 11.5,
-              fontWeight: FontWeight.w600,
-              shadows: shadows,
-            ),
+            style: TextStyle(color: mutedFg, fontSize: 11.5, fontWeight: FontWeight.w600, shadows: shadows),
           ),
         ),
       ],
@@ -341,31 +429,39 @@ class _StatsBlock extends StatelessWidget {
     required this.activity,
     required this.unit,
     required this.paceStat,
+    this.gapSeconds,
     required this.fastestSplit,
     required this.splits,
     required this.athleteName,
     required this.accent,
     required this.isTransparent,
+    required this.isLight,
     required this.isPhotoOrMap,
   });
 
   final Activity activity;
   final DistanceUnit unit;
   final ({String label, String value}) paceStat;
+  final double? gapSeconds;
   final SplitTime? fastestSplit;
   final List<SplitTime> splits;
   final String? athleteName;
   final Color accent;
   final bool isTransparent;
+  final bool isLight;
   final bool isPhotoOrMap;
 
   @override
   Widget build(BuildContext context) {
     final shadows = isTransparent || isPhotoOrMap ? _textShadows : null;
+    final fg = isLight ? AppColors.brandDark : Colors.white;
+    final subFg = isLight ? const Color(0xFF5B6068) : Colors.white.withValues(alpha: 0.72);
+    final paceMaxCap = 1800.0 * (unit.meters / 1000.0);
     final secondaryItems = <String>[
+      if (gapSeconds != null) 'GAP ${formatPaceValue(gapSeconds, maxSeconds: paceMaxCap)} ${unit.paceSymbol}',
       if (activity.elevationGainMeters != null) '↑${formatOptional(activity.elevationGainMeters)} m',
       if (fastestSplit != null && !activity.sport.prefersSpeed)
-        'Tercepat ${formatPaceValue(fastestSplit!.paceSeconds)} ${unit.paceSymbol}',
+        'Tercepat ${formatPaceValue(fastestSplit!.paceSeconds, maxSeconds: paceMaxCap)} ${unit.paceSymbol}',
       if (activity.caloriesKcal != null) '${formatOptional(activity.caloriesKcal)} kkal',
     ];
 
@@ -377,13 +473,7 @@ class _StatsBlock extends StatelessWidget {
           activity.title,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: 17,
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.2,
-            shadows: shadows,
-          ),
+          style: TextStyle(color: fg, fontSize: 17, fontWeight: FontWeight.w800, letterSpacing: -0.2, shadows: shadows),
         ),
         const SizedBox(height: 12),
         Row(
@@ -394,7 +484,7 @@ class _StatsBlock extends StatelessWidget {
                 label: 'JARAK',
                 value: formatDistance(activity.distanceMeters, unit),
                 unit: unit.symbol,
-                highlight: false,
+                isLight: isLight,
                 shadows: shadows,
               ),
             ),
@@ -407,6 +497,7 @@ class _StatsBlock extends StatelessWidget {
                     : formatPace(activity.distanceMeters, activity.activeSeconds, unit),
                 unit: activity.sport.prefersSpeed ? unit.speedSymbol : unit.paceSymbol,
                 highlightColor: accent,
+                isLight: isLight,
                 shadows: shadows,
               ),
             ),
@@ -415,7 +506,7 @@ class _StatsBlock extends StatelessWidget {
               child: _HeroMetric(
                 label: 'WAKTU',
                 value: formatDuration(activity.activeSeconds),
-                highlight: false,
+                isLight: isLight,
                 shadows: shadows,
               ),
             ),
@@ -428,6 +519,7 @@ class _StatsBlock extends StatelessWidget {
             unit: unit,
             prefersSpeed: activity.sport.prefersSpeed,
             isTransparent: isTransparent,
+            isLight: isLight,
           ),
         ],
         if (secondaryItems.isNotEmpty || (athleteName != null && athleteName!.trim().isNotEmpty)) ...[
@@ -440,19 +532,14 @@ class _StatsBlock extends StatelessWidget {
                     secondaryItems.join(' · '),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.72),
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                      shadows: shadows,
-                    ),
+                    style: TextStyle(color: subFg, fontSize: 11.5, fontWeight: FontWeight.w600, shadows: shadows),
                   ),
                 ),
               if (athleteName != null && athleteName!.trim().isNotEmpty)
                 Text(
                   athleteName!.trim(),
                   style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.6),
+                    color: isLight ? const Color(0xFF70757D) : Colors.white.withValues(alpha: 0.6),
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
                     shadows: shadows,
@@ -471,21 +558,25 @@ class _HeroMetric extends StatelessWidget {
     required this.label,
     required this.value,
     this.unit,
-    this.highlight = false,
     this.highlightColor,
+    this.isLight = false,
     this.shadows,
   });
 
   final String label;
   final String value;
   final String? unit;
-  final bool highlight;
   final Color? highlightColor;
+  final bool isLight;
   final List<Shadow>? shadows;
 
   @override
   Widget build(BuildContext context) {
-    final activeColor = highlightColor ?? (highlight ? AppColors.lime : Colors.white);
+    final activeColor = highlightColor ?? (isLight ? AppColors.brandDark : Colors.white);
+    final labelColor = isLight ? const Color(0xFF5B6068) : Colors.white.withValues(alpha: 0.68);
+    final unitColor = highlightColor != null
+        ? activeColor.withValues(alpha: 0.85)
+        : (isLight ? const Color(0xFF5B6068) : Colors.white.withValues(alpha: 0.72));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -493,7 +584,7 @@ class _HeroMetric extends StatelessWidget {
         Text(
           label,
           style: TextStyle(
-            color: Colors.white.withValues(alpha: 0.68),
+            color: labelColor,
             fontSize: 10,
             fontWeight: FontWeight.w700,
             letterSpacing: 1.2,
@@ -525,14 +616,7 @@ class _HeroMetric extends StatelessWidget {
                 const SizedBox(width: 3),
                 Text(
                   unit!,
-                  style: TextStyle(
-                    color: highlightColor != null || highlight
-                        ? activeColor.withValues(alpha: 0.85)
-                        : Colors.white.withValues(alpha: 0.72),
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    shadows: shadows,
-                  ),
+                  style: TextStyle(color: unitColor, fontSize: 12, fontWeight: FontWeight.w700, shadows: shadows),
                 ),
               ],
             ],
@@ -549,22 +633,26 @@ class _CompactSplitsBar extends StatelessWidget {
     required this.unit,
     required this.prefersSpeed,
     required this.isTransparent,
+    required this.isLight,
   });
 
   final List<SplitTime> splits;
   final DistanceUnit unit;
   final bool prefersSpeed;
   final bool isTransparent;
+  final bool isLight;
 
   @override
   Widget build(BuildContext context) {
     final shown = splits.take(5).toList();
+    final bg = isTransparent
+        ? Colors.black.withValues(alpha: 0.45)
+        : (isLight ? Colors.black.withValues(alpha: 0.05) : Colors.white.withValues(alpha: 0.06));
+    final labelFg = isLight ? const Color(0xFF5B6068) : Colors.white.withValues(alpha: 0.6);
+    final valFg = isLight ? AppColors.brandDark : Colors.white;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: isTransparent ? Colors.black.withValues(alpha: 0.45) : Colors.white.withValues(alpha: 0.06),
-        borderRadius: BorderRadius.circular(10),
-      ),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(10)),
       child: Row(
         children: [
           for (var i = 0; i < shown.length; i++) ...[
@@ -580,11 +668,7 @@ class _CompactSplitsBar extends StatelessWidget {
                         : '${unit.symbol} ${shown[i].index}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.6),
-                      fontSize: 9.5,
-                      fontWeight: FontWeight.w600,
-                    ),
+                    style: TextStyle(color: labelFg, fontSize: 9.5, fontWeight: FontWeight.w600),
                   ),
                   const SizedBox(height: 1),
                   FittedBox(
@@ -593,12 +677,12 @@ class _CompactSplitsBar extends StatelessWidget {
                     child: Text(
                       prefersSpeed
                           ? formatSpeed(shown[i].distanceMeters, shown[i].seconds, unit)
-                          : formatPaceValue(shown[i].paceSeconds),
-                      style: const TextStyle(
-                        color: Colors.white,
+                          : formatPaceValue(shown[i].paceSeconds, maxSeconds: 1800.0 * (unit.meters / 1000.0)),
+                      style: TextStyle(
+                        color: valFg,
                         fontSize: 12,
                         fontWeight: FontWeight.w800,
-                        fontFeatures: [FontFeature.tabularFigures()],
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                   ),
@@ -618,12 +702,14 @@ class _ShareTrackPainter extends CustomPainter {
     required this.strokeColor,
     required this.colorByPace,
     required this.withShadow,
+    this.isLight = false,
   });
 
   final List<TrackPoint> points;
   final Color strokeColor;
   final bool colorByPace;
   final bool withShadow;
+  final bool isLight;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -652,7 +738,10 @@ class _ShareTrackPainter extends CustomPainter {
       ..strokeJoin = StrokeJoin.round
       ..maskFilter = mask;
 
-    final outline = linePaint(Colors.black.withValues(alpha: withShadow ? 0.72 : 0.45), 6.5);
+    final outlineColor = isLight
+        ? Colors.white.withValues(alpha: 0.75)
+        : Colors.black.withValues(alpha: withShadow ? 0.72 : 0.45);
+    final outline = linePaint(outlineColor, 6.5);
     if (colorByPace) {
       for (final slice in computePaceColoredSlices(points)) {
         if (slice.points.length < 2) continue;
@@ -668,7 +757,7 @@ class _ShareTrackPainter extends CustomPainter {
           ..drawPath(path, linePaint(c, 4.0));
       }
     } else {
-      final glow = linePaint(strokeColor.withValues(alpha: 0.28), 11, mask: const MaskFilter.blur(BlurStyle.normal, 4));
+      final glow = linePaint(strokeColor.withValues(alpha: 0.22), 11, mask: const MaskFilter.blur(BlurStyle.normal, 4));
       final core = linePaint(strokeColor, 3.8);
       for (final seg in segmentsOf(points)) {
         if (seg.length < 2) continue;
@@ -688,9 +777,9 @@ class _ShareTrackPainter extends CustomPainter {
     final end = project(points.last.latitude, points.last.longitude);
     canvas
       ..drawCircle(start, 6, Paint()..color = strokeColor)
-      ..drawCircle(start, 3, Paint()..color = AppColors.brandDark)
-      ..drawCircle(end, 6, Paint()..color = Colors.white)
-      ..drawCircle(end, 3, Paint()..color = AppColors.brandDark);
+      ..drawCircle(start, 3, Paint()..color = isLight ? Colors.white : AppColors.brandDark)
+      ..drawCircle(end, 6, Paint()..color = isLight ? AppColors.brandDark : Colors.white)
+      ..drawCircle(end, 3, Paint()..color = isLight ? Colors.white : AppColors.brandDark);
   }
 
   @override
@@ -698,7 +787,8 @@ class _ShareTrackPainter extends CustomPainter {
       old.points != points ||
       old.strokeColor != strokeColor ||
       old.colorByPace != colorByPace ||
-      old.withShadow != withShadow;
+      old.withShadow != withShadow ||
+      old.isLight != isLight;
 }
 
 const _textShadows = [

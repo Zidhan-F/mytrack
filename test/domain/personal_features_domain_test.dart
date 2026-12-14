@@ -1,5 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mytrack/app/settings_controller.dart';
+import 'package:mytrack/core/format.dart';
 import 'package:mytrack/data/io/csv_codec.dart';
+import 'package:mytrack/data/repositories/settings_repository.dart';
 import 'package:mytrack/domain/models/activity.dart';
 import 'package:mytrack/domain/models/app_settings.dart';
 import 'package:mytrack/domain/models/sport.dart';
@@ -8,14 +11,17 @@ import 'package:mytrack/domain/models/workout_plan.dart';
 import 'package:mytrack/domain/services/analysis.dart';
 import 'package:mytrack/domain/services/audio_cues.dart';
 import 'package:mytrack/domain/services/interval_engine.dart';
+import 'package:mytrack/domain/services/metrics.dart';
 import 'package:mytrack/domain/services/pace_coloring.dart';
 import 'package:mytrack/domain/services/training.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-TrackPoint _pt(double lat, double lng, int sec, {int seg = 0}) => TrackPoint(
+TrackPoint _pt(double lat, double lng, int sec, {int seg = 0, double? alt}) => TrackPoint(
   timestamp: DateTime.utc(2026, 12, 3).add(Duration(seconds: sec)),
   elapsedSeconds: sec,
   latitude: lat,
   longitude: lng,
+  altitude: alt,
   accuracy: 5,
   segment: seg,
 );
@@ -159,7 +165,7 @@ void main() {
   });
 
   group('Strava-style analytics: computePaceZones & weeklyEffortSummary', () {
-    test('computePaceZones distributes moving time across 5 intensity bands summing to 100%', () {
+    test('computePaceZones distributes moving time across 6 Strava threshold zones summing to 100%', () {
       final pts = <TrackPoint>[];
       var t = 0;
       var lat = -6.2;
@@ -171,12 +177,89 @@ void main() {
           t += 2;
         }
       }
-      final zones = computePaceZones(pts);
-      expect(zones.length, 5);
+      final zones = computePaceZones(pts, thresholdSpeedMps: 3.2);
+      expect(zones.length, 6);
+      expect(zones.first.label, 'Pemulihan');
+      expect(zones[3].label, 'Ambang');
+      expect(zones.last.label, 'Anaerobik');
       final totalFraction = zones.fold<double>(0, (sum, z) => sum + z.fraction);
       expect(totalFraction, closeTo(1.0, 0.001));
       expect(zones.first.seconds, greaterThan(0));
       expect(zones.last.seconds, greaterThan(0));
+    });
+
+    test('formatLivePaceValue rounds to nearest 5 seconds and hides slow-crawl GPS jitter', () {
+      expect(formatLivePaceValue(297), '4:55');
+      expect(formatLivePaceValue(298), '5:00');
+      expect(formatLivePaceValue(300), '5:00');
+      expect(formatLivePaceValue(1800), '30:00');
+      expect(formatLivePaceValue(1801), placeholder);
+      expect(formatLivePaceValue(2700, unitMeters: DistanceUnit.mi.meters), '45:00');
+      expect(formatLivePaceValue(3000, unitMeters: DistanceUnit.mi.meters), placeholder);
+    });
+
+    test('Grade Adjusted Pace (GAP) adjusts uphill pace faster and populates SplitTime.gapSeconds', () {
+      // Steady ~3.0 m/s horizontal speed over ~1.1 km with +10% continuous climb
+      final pts = <TrackPoint>[];
+      var lat = -6.2;
+      var alt = 100.0;
+      // ~0.000054 deg lat ~= 6.0 m every 2 seconds -> ~3.0 m/s -> 333 s/km raw pace
+      for (var i = 0; i < 190; i++) {
+        pts.add(_pt(lat, 106.8, i * 2, alt: alt));
+        lat += 0.000054;
+        alt += 0.6; // +10% climb
+      }
+      final gap = gradeAdjustedPaceSeconds(pts);
+      expect(gap, isNotNull);
+      // Flat raw pace is ~333 s/km; climbing +10% yields much faster GAP (< 260 s/km).
+      expect(gap!, lessThan(260));
+      expect(gap, greaterThan(150));
+
+      final splits = computeSplits(pts);
+      expect(splits, isNotEmpty);
+      expect(splits.first.gapSeconds, isNotNull);
+      expect(splits.first.gapSeconds!, lessThan(splits.first.paceSeconds));
+
+      final profile = gapProfile(pts);
+      expect(profile.length, greaterThan(10));
+      expect(profile.every((s) => s.y > 3.0), isTrue);
+    });
+
+    test('estimateThresholdSpeedMps and SettingsRepository thresholdPaceSecPerKm work cleanly', () async {
+      final fastRun = Activity(
+        id: 1,
+        sport: Sport.run,
+        title: 'Tempo 25m',
+        startedAt: DateTime(2026, 12, 1),
+        activeSeconds: 25 * 60,
+        distanceMeters: 25 * 60 * 3.8, // 3.8 m/s (~4:23/km)
+      );
+      final easyRun = Activity(
+        id: 2,
+        sport: Sport.run,
+        title: 'Santai 30m',
+        startedAt: DateTime(2026, 12, 2),
+        activeSeconds: 30 * 60,
+        distanceMeters: 30 * 60 * 2.8, // 2.8 m/s
+      );
+      final est = estimateThresholdSpeedMps([fastRun, easyRun], sport: Sport.run);
+      expect(est, closeTo(3.8 * 1.03, 0.05));
+
+      SharedPreferences.setMockInitialValues({});
+      final repo = SettingsRepository(await SharedPreferences.getInstance());
+      final controller = SettingsController(repo);
+      expect(controller.value.thresholdPaceSecPerKm, isNull);
+
+      await controller.setThresholdPace(285);
+      expect(controller.value.thresholdPaceSecPerKm, 285);
+      expect(repo.load().thresholdPaceSecPerKm, 285);
+
+      // Invalid values rejected cleanly.
+      expect(() => controller.setThresholdPace(90), throwsArgumentError);
+      expect(controller.value.thresholdPaceSecPerKm, 285);
+
+      await controller.setThresholdPace(null);
+      expect(controller.value.thresholdPaceSecPerKm, isNull);
     });
 
     test('weeklyEffortSummary compares current week effort against 3-week typical range', () {

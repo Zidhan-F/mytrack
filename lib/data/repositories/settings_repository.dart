@@ -18,6 +18,7 @@ class SettingsRepository {
   static const _audio = 'audioCues';
   static const _privacy = 'privacyMeters';
   static const _countdown = 'countdownEnabled';
+  static const _thresholdPace = 'thresholdPaceSecPerKm';
   static const _lastBackupAt = 'lastBackupAt';
   static const _goalMigrated = 'weeklyGoalMigrated';
   static const _seenTutorials = 'seenTutorials';
@@ -26,6 +27,7 @@ class SettingsRepository {
     final goal = _prefs.getDouble(_goal);
     final weight = _prefs.getDouble(_weight);
     final privacy = _prefs.getInt(_privacy);
+    final threshold = _prefs.getInt(_thresholdPace);
     final backupMs = _prefs.getInt(_lastBackupAt);
     return AppSettings(
       unit: DistanceUnit.fromName(_prefs.getString(_unit)),
@@ -39,6 +41,7 @@ class SettingsRepository {
       audioCues: _prefs.getBool(_audio) ?? true,
       privacyMeters: AppSettings.privacyChoices.contains(privacy) ? privacy! : 200,
       countdownEnabled: _prefs.getBool(_countdown) ?? true,
+      thresholdPaceSecPerKm: threshold != null && AppSettings.isValidThresholdPace(threshold) ? threshold : null,
       lastBackupAt: backupMs == null ? null : DateTime.fromMillisecondsSinceEpoch(backupMs),
     );
   }
@@ -53,6 +56,11 @@ class SettingsRepository {
     await _prefs.setBool(_audio, s.audioCues);
     await _prefs.setInt(_privacy, s.privacyMeters);
     await _prefs.setBool(_countdown, s.countdownEnabled);
+    if (s.thresholdPaceSecPerKm == null) {
+      await _prefs.remove(_thresholdPace);
+    } else {
+      await _prefs.setInt(_thresholdPace, s.thresholdPaceSecPerKm!);
+    }
     if (s.lastBackupAt == null) {
       await _prefs.remove(_lastBackupAt);
     } else {
@@ -88,6 +96,7 @@ class SettingsRepository {
       _audio,
       _privacy,
       _countdown,
+      _thresholdPace,
       _lastBackupAt,
       'mapType',
     ]) {

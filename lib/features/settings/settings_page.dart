@@ -116,6 +116,63 @@ class _SettingsPageState extends State<SettingsPage> {
     }
   }
 
+  Future<void> _pickThresholdPace(SettingsController settings) async {
+    const presets = [240, 270, 300, 330, 360, 390, 420];
+    final current = settings.value.thresholdPaceSecPerKm;
+    final choice = await showModalBottomSheet<int?>(
+      context: context,
+      useRootNavigator: true,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (c) => SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                title: const Text('Otomatis (dari riwayat)'),
+                subtitle: const Text('Hitung ambang lari terbaik untuk zona pace Z1–Z6'),
+                trailing: current == null ? const Icon(Icons.check_rounded) : null,
+                onTap: () => Navigator.pop(c, 0),
+              ),
+              for (final sec in presets)
+                ListTile(
+                  title: Text('${formatPaceValue(sec.toDouble())} /km'),
+                  trailing: current == sec ? const Icon(Icons.check_rounded) : null,
+                  onTap: () => Navigator.pop(c, sec),
+                ),
+              ListTile(
+                leading: const Icon(Icons.edit_outlined),
+                title: const Text('Atur manual (menit:detik /km)'),
+                onTap: () => Navigator.pop(c, -1),
+              ),
+              const SizedBox(height: 8),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (choice == null) return;
+    if (choice == 0) {
+      await settings.setThresholdPace(null);
+      if (mounted) showMessage(context, 'Pace ambang disetel ke otomatis.');
+      return;
+    }
+    if (choice > 0) {
+      await settings.setThresholdPace(choice);
+      if (mounted) showMessage(context, 'Pace ambang diatur ke ${formatPaceValue(choice.toDouble())} /km.');
+      return;
+    }
+    if (!mounted) return;
+    final custom = await showDialog<int?>(
+      context: context,
+      builder: (_) => _ThresholdPaceDialog(initialSecPerKm: current),
+    );
+    if (custom == null) return;
+    await settings.setThresholdPace(custom);
+    if (mounted) showMessage(context, 'Pace ambang diatur ke ${formatPaceValue(custom.toDouble())} /km.');
+  }
+
   void _about(PackageInfo? info) {
     showAboutDialog(
       context: context,
@@ -139,7 +196,7 @@ class _SettingsPageState extends State<SettingsPage> {
     final backend = context.watch<MapsAvailability?>()?.backend ?? MapBackend.preview;
     final mapSubtitle = switch (backend) {
       MapBackend.google => 'Google Maps',
-      MapBackend.openStreetMap => 'OpenStreetMap · gratis tanpa API key',
+      MapBackend.openStreetMap => 'Esri Maps · gratis tanpa API key',
       MapBackend.preview => 'Pratinjau rute',
     };
     return Scaffold(
@@ -205,6 +262,16 @@ class _SettingsPageState extends State<SettingsPage> {
                       s.weightKg == null ? 'Belum diisi' : '${formatOptional(s.weightKg, decimals: 1)} kg',
                     ),
                     onTap: () => _editWeight(controller),
+                  ),
+                  SettingsTile(
+                    title: 'Pace ambang (Lari)',
+                    subtitle: 'Kalibrasi zona pace Z1–Z6 ala Strava',
+                    trailing: TrailingText(
+                      s.thresholdPaceSecPerKm == null
+                          ? 'Otomatis'
+                          : '${formatPaceValue(s.thresholdPaceSecPerKm!.toDouble())} /km',
+                    ),
+                    onTap: () => _pickThresholdPace(controller),
                   ),
                   SettingsTile(
                     title: 'Jeda otomatis',
@@ -355,6 +422,80 @@ class _WeightDialogState extends State<_WeightDialog> {
             style: TextButton.styleFrom(foregroundColor: p.error),
             child: const Text('Hapus'),
           ),
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          style: TextButton.styleFrom(foregroundColor: p.muted),
+          child: const Text('Batal'),
+        ),
+        TextButton(onPressed: _submit, child: const Text('Simpan')),
+      ],
+    );
+  }
+}
+
+class _ThresholdPaceDialog extends StatefulWidget {
+  const _ThresholdPaceDialog({required this.initialSecPerKm});
+  final int? initialSecPerKm;
+
+  @override
+  State<_ThresholdPaceDialog> createState() => _ThresholdPaceDialogState();
+}
+
+class _ThresholdPaceDialogState extends State<_ThresholdPaceDialog> {
+  late final _controller = TextEditingController(text: formatPaceValue((widget.initialSecPerKm ?? 300).toDouble()));
+  String? _error;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  int? _parseMmSs(String raw) {
+    final text = raw.trim();
+    final parts = text.split(':');
+    if (parts.length == 2) {
+      final min = int.tryParse(parts[0]);
+      final sec = int.tryParse(parts[1]);
+      if (min == null || sec == null || sec < 0 || sec >= 60) return null;
+      return min * 60 + sec;
+    }
+    return null;
+  }
+
+  void _submit() {
+    final sec = _parseMmSs(_controller.text);
+    if (sec == null || !AppSettings.isValidThresholdPace(sec)) {
+      setState(() => _error = 'Gunakan format m:ss antara 2:30 dan 12:00');
+      return;
+    }
+    Navigator.pop(context, sec);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return AlertDialog(
+      title: const Text('Pace ambang lari'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Pace tercepat yang bisa dipertahankan 45–60 menit (mis. 4:45).',
+            style: TextStyle(color: p.muted, fontSize: 13),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _controller,
+            autofocus: true,
+            keyboardType: TextInputType.datetime,
+            decoration: InputDecoration(hintText: '4:45', suffixText: '/km', errorText: _error),
+            onSubmitted: (_) => _submit(),
+          ),
+        ],
+      ),
+      actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
           style: TextButton.styleFrom(foregroundColor: p.muted),

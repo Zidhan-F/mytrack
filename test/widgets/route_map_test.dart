@@ -76,6 +76,8 @@ void main() {
         }
         expect(osmAttributionFor(style), isNotEmpty);
       }
+      expect(osmTileLayersFor(MapStyle.normal).single.urlTemplate, contains('World_Street_Map'));
+      expect(osmTileLayersFor(MapStyle.terrain).single.urlTemplate, contains('World_Topo_Map'));
       expect(osmTileLayersFor(MapStyle.hybrid).length, 3, reason: 'hybrid stacks imagery + roads + labels');
       expect(osmTileLayersFor(MapStyle.normal, brightness: Brightness.dark).single.darkFilter, isTrue);
       expect(osmTileLayersFor(MapStyle.normal, brightness: Brightness.light).single.darkFilter, isFalse);
@@ -102,7 +104,7 @@ void main() {
       expect(find.byType(TileLayer), findsOneWidget);
       expect(find.byType(PolylineLayer), findsOneWidget);
       expect(find.byType(MarkerLayer), findsOneWidget);
-      expect(find.text('© OpenStreetMap contributors'), findsOneWidget);
+      expect(find.text('© Esri · Street Map'), findsOneWidget);
       expect(find.byType(RoutePreview), findsNothing);
     });
 
